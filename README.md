@@ -26,6 +26,8 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. This project r
 | `patches/linux/` | Kernel patches applied by `build-kernel.sh`: the H616 EPHY clock fix and PiKVM's USB-gadget patches (see its README) |
 | `scripts/install-kernel.sh` | Swap a rebuilt kernel, DTB and modules into the existing rootfs, then run `build-image.sh` |
 | `scripts/check-dts.sh` | Compile the DTS against a Linux source tree |
+| `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
+| `local/` | Gitignored per-developer settings: `local/pikvm.txt` (Wi-Fi credentials) |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
