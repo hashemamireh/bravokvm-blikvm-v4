@@ -4,3 +4,6 @@ build/
 *.img
 *.img.xz
 *.DS_Store
+
+# Local, per-developer settings: Wi-Fi credentials etc. Never commit.
+local/

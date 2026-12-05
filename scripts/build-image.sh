@@ -45,6 +45,12 @@ rsync -aHAX --numeric-ids --exclude='/boot/*' "$ROOT/" "$MNT/"
 mount "${LOOP}p1" "$MNT/boot"
 cp -r "$ROOT/boot/." "$MNT/boot/"
 cp "$REPO/rootfs/overlay/boot/extlinux/extlinux.conf" "$MNT/boot/extlinux/"   # always the repo's current one
+# Optional local first-boot settings (gitignored): local/pikvm.txt is appended
+# to /boot/pikvm.txt, which kvmd-bootconfig applies on first boot and deletes.
+if [ -f "$REPO/local/pikvm.txt" ]; then
+	{ echo; cat "$REPO/local/pikvm.txt"; } >> "$MNT/boot/pikvm.txt"
+	echo "appended local/pikvm.txt ($(grep -cE '^[A-Z_]+=' "$REPO/local/pikvm.txt") settings)"
+fi
 mount "${LOOP}p2" "$MNT/var/lib/kvmd/pst"
 mount "${LOOP}p4" "$MNT/var/lib/kvmd/msd"
 chroot "$MNT" chown kvmd-pst:kvmd-pst /var/lib/kvmd/pst

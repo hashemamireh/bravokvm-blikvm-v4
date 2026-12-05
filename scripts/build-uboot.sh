@@ -4,7 +4,20 @@
 . "$(dirname "$0")/common.sh"
 U=$SRC/u-boot
 [ -f "$OUT/bl31.bin" ] || "$REPO/scripts/build-tfa.sh"
-log "U-Boot $UBOOT_REF: adding board DTS and defconfig"
+log "U-Boot $UBOOT_REF: clean tree, DT patches, board DTS and defconfig"
+git -C "$U" reset -q --hard
+git -C "$U" clean -q -f -d
+# The board DTS relies on SoC dtsi nodes our kernel patches add (e.g. the
+# H616 PWM controller). U-Boot builds DTs from dts/upstream, so apply the
+# kernel patches that touch only arch/arm64/boot/dts there as well.
+for p in "$REPO"/patches/linux/*.patch; do
+	files=$(grep -E '^\+\+\+ b/' "$p" | sed 's|^+++ b/||')
+	[ -n "$files" ] || continue
+	if ! echo "$files" | grep -qv '^arch/arm64/boot/dts/'; then
+		git -C "$U" apply -p5 --directory=dts/upstream/src/arm64 "$p"
+		echo "dts patch: $(basename "$p")"
+	fi
+done
 cp "$REPO/dts/sun50i-h616-blikvm-v4.dts" "$U/dts/upstream/src/arm64/allwinner/"
 cp "$REPO/configs/u-boot/blikvm_v4_defconfig" "$U/configs/"
 make -C "$U" blikvm_v4_defconfig >/dev/null

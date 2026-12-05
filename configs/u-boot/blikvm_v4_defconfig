@@ -27,6 +27,11 @@ CONFIG_AXP_DCDC3_VOLT=1500
 CONFIG_SPL_SUNXI_LED_STATUS=y
 CONFIG_SPL_SUNXI_LED_STATUS_GPIO=77
 # CONFIG_SYS_MALLOC_CLEAR_ON_INIT is not set
-# Boot from microSD only. No network, USB or SPI flash in the bootloader:
+# Boot from microSD only. No network or SPI flash in the bootloader:
 # less to trust, less attack surface.
 # CONFIG_NET is not set
+# Development recovery: `ums 0 mmc 0` at the U-Boot prompt exposes the
+# microSD to a computer on the OTG port (the one that normally goes to the
+# target) as a USB disk, so the card can be rewritten without removing it.
+CONFIG_USB_MUSB_GADGET=y
+CONFIG_CMD_USB_MASS_STORAGE=y

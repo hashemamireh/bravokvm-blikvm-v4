@@ -8,6 +8,8 @@ Everything received is appended to a log file.
     scripts/uart-console.py [--port auto|/dev/cu.usbserial-10] [--log FILE]
 
 Keys are sent to the board as typed (Ctrl-C included). Ctrl-] quits.
+Anything written to the input FIFO (default ~/.cache/blikvm-uart/in, see
+scripts/uart-send) is sent to the board too, so tools can drive the console.
 Standard library only (termios/select): no pyserial needed.
 """
 from __future__ import annotations  # macOS ships Python 3.9
@@ -40,6 +42,10 @@ def find_port(arg: str) -> str | None:
 
 def open_port(path: str) -> int:
     fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    # Exclusive use (like screen): a second console gets EBUSY instead of
+    # silently splitting the incoming data with this one.
+    import fcntl
+    fcntl.ioctl(fd, termios.TIOCEXCL)
     attrs = termios.tcgetattr(fd)
     attrs[0] = 0                                   # iflag: raw, no flow control
     attrs[1] = 0                                   # oflag
@@ -56,7 +62,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default="auto")
     ap.add_argument("--log", default=default_log())
+    ap.add_argument("--fifo", default=os.path.expanduser("~/.cache/blikvm-uart/in"))
     args = ap.parse_args()
+    os.makedirs(os.path.dirname(args.fifo), exist_ok=True)
+    if not os.path.exists(args.fifo):
+        os.mkfifo(args.fifo, 0o600)
+    # Keep our own writer open so the reader never sees EOF between senders.
+    fifo_r = os.open(args.fifo, os.O_RDONLY | os.O_NONBLOCK)
+    fifo_w = os.open(args.fifo, os.O_WRONLY)
     os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
     log = open(args.log, "ab", buffering=0)
 
@@ -69,7 +82,7 @@ def main() -> None:
     saved = termios.tcgetattr(stdin) if os.isatty(stdin) else None
     if saved:
         tty.setraw(stdin)
-    note(f"logging to {os.path.abspath(args.log)}  (Ctrl-] quits)")
+    note(f"logging to {os.path.abspath(args.log)}, input FIFO {args.fifo}  (Ctrl-] quits)")
     try:
         while True:
             note("waiting for the board (power it on now if it is off) ...")
@@ -77,9 +90,11 @@ def main() -> None:
             while port is None:
                 port = find_port(args.port)
                 if port is None:
-                    r, _, _ = select.select([stdin], [], [], 0.3)
-                    if r and QUIT in os.read(stdin, 64):
+                    r, _, _ = select.select([stdin, fifo_r], [], [], 0.3)
+                    if stdin in r and QUIT in os.read(stdin, 64):
                         return
+                    if fifo_r in r:
+                        os.read(fifo_r, 4096)  # board absent: drop
             try:
                 fd = open_port(port)
             except OSError as e:
@@ -89,7 +104,7 @@ def main() -> None:
             note(f"connected: {port}")
             try:
                 while True:
-                    r, _, _ = select.select([fd, stdin], [], [], 1.0)
+                    r, _, _ = select.select([fd, stdin, fifo_r], [], [], 1.0)
                     if fd in r:
                         data = os.read(fd, 4096)
                         if not data:
@@ -101,6 +116,8 @@ def main() -> None:
                         if QUIT in keys:
                             return
                         os.write(fd, keys)
+                    if fifo_r in r:
+                        os.write(fd, os.read(fifo_r, 4096))
                     if not os.path.exists(port):
                         raise OSError("device removed")
             except OSError as e:
