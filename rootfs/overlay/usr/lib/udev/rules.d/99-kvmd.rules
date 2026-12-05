@@ -4,4 +4,7 @@ SUBSYSTEM=="video4linux", KERNEL=="video[0-9]*", ATTR{index}=="0", \
 KERNEL=="hidg0", GROUP="kvmd", SYMLINK+="kvmd-hid-keyboard"
 KERNEL=="hidg1", GROUP="kvmd", SYMLINK+="kvmd-hid-mouse"
 KERNEL=="hidg2", GROUP="kvmd", SYMLINK+="kvmd-hid-mouse-alt"
-KERNEL=="gpiochip0", SYMLINK+="kvmd-gpio"
+# ATX pins (PH4, PH9, PH10, PI16) are on the main pin controller at 0x300b000.
+# Match it by address: its gpiochip number depends on probe order (R_PIO at
+# 0x7022000 probes first on mainline and becomes gpiochip0).
+SUBSYSTEM=="gpio", KERNEL=="gpiochip[0-9]*", KERNELS=="300b000.pinctrl", SYMLINK+="kvmd-gpio"
