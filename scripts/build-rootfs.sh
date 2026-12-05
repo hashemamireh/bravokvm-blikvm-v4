@@ -65,7 +65,7 @@ pacman --noconfirm -Rdd linux-firmware linux-firmware-amd linux-firmware-amdgpu 
 	linux-firmware-ti >/dev/null
 rm -f /boot/config.txt /boot/cmdline.txt /boot/initramfs-linux*.img   # Pi / Arch-kernel leftovers
 retry pacman --noconfirm --needed -S kvmd kvmd-webterm pikvm-os-ro openssh sudo \
-	vim htop usbutils v4l-utils i2c-tools iw wireless-regdb
+	vim htop usbutils v4l-utils i2c-tools iw wireless-regdb ethtool
 echo "PiKVM key verified: $PIKVM_KEY_FPR"
 CHROOT
 

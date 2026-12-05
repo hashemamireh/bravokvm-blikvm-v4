@@ -29,9 +29,9 @@ Mainline v7.4 has the three pieces:
 
 The AC300 package needs a 24/25/27 MHz input clock and the efuse configuration word. The device tree supplies:
 
-- `clocks = <&ac300_pwm_clk>`: a `pwm-clock` at 24 MHz on **PWM5 / PA12**, which is wired to the AC300 inside the package. This follows Jernej Skrabec's H616 AC300 description, carried by LibreELEC.
-  - It needs the H616 PWM driver, which is not mainline yet: `patches/linux/0012`–`0015`.
-  - It also needs `CONFIG_PWM_SUN20I` and `CONFIG_COMMON_CLK_PWM`.
+- `clocks = <&pwm 5>`: the 24 MHz oscillator routed through **PWM5's hardware bypass** onto PA12, which is wired to the AC300 inside the package.
+  - The H616 PWM driver exports that bypass as a clock. The driver is not mainline yet: James Hilliard's v12 series, in `patches/linux/0027`–`0030`, with `CONFIG_PWM_SUN8I`.
+  - USA-RedDragon/blikvm uses the same wiring on this module.
 - `nvmem-cells = <&ephy_configuration>`: a 2-byte SID cell at `0x2c`.
 - `vcc-supply = <&reg_dldo1>`: the 3.3 V supply.
 
@@ -42,6 +42,33 @@ The AC300 package needs a 24/25/27 MHz input clock and the efuse configuration w
 - So the AC300 runs from the PWM5 clock, not that one.
 
 Patch 0001 stays: it is a correct upstream fix.
+
+**Second attempt, a failure.** Next came a `pwm-clock` at 24 MHz (`pwms = <&pwm 5 42 0>`) on LibreELEC's H616 PWM driver:
+
+- The PHY attached and autonegotiated 100 Mbps/Full.
+- The link then dropped about 1 s later, every time (`Link is Up` / `Link is Down` loops), so DHCP never completed.
+- Hilliard's series describes the cause: a `pwm-clock` keeps reporting its configured 24 MHz even when the PWM rounding actually produces 25 MHz. The AC300 is then programmed for the wrong input clock.
+
+The direct bypass-clock provider reports the real rate.
+
+**Third attempt, a failure.** Next came PWM5 bypass as `<&pwm 5>` with Hilliard's driver:
+
+- `clk_summary` shows `pwm-bypass5` at 24000000, consumed by `ethernet-phy-package@0`.
+- The link **still** flapped.
+- Register sampling with `mii-dump` and inline SIOCGMIIREG:
+  - PHY ID `0044:1400` answers at address 0.
+  - The control block answers at address 16 (`reg0 = 0x1fb7`: resets deasserted, clocks gated on, 24 MHz selected).
+  - Every cycle, autonegotiation completes (`BMSR 0x79ed`, partner `LPA 0xcde1` = 100FD) and the link is up for about 0.7 s.
+  - Then the link drops, `LPA` clears and autonegotiation restarts.
+- **EEE ruled out:** the EEE advertisement (MMD7 `0x3c`) already reads `0x0`.
+- So autonegotiation, which runs at low frequency, works, but the 100BASE-TX signal does not hold.
+
+**Current experiment:** also enable the CCU's 25 MHz EPHY clock (`CLK_EMAC_25M`, 0x970).
+
+- Armbian's CB1 AC300 node feeds both `CLK_EMAC_25M` ("ephy") and a PWM clock.
+- The vendor U-Boot enables an "EPHY TX clock".
+- For the test it is passed to stmmac as the optional `pclk`, which stmmac enables for the MAC's lifetime.
+- If it works, the proper fix is an optional second clock in the AC300 driver.
 
 ## Fallbacks if it still does not link
 

@@ -81,11 +81,16 @@
  *
  * This board's EPHY is an AC300: SID efuse 0x2c reads 0x0506, bit 8 set,
  * calibration 6. The mainline AC300 driver (v7.4) powers it up itself.
- * Its 24 MHz input clock comes from PWM5 on PA12 (wired inside the
- * package), driven by the H616 PWM driver carried in patches/linux/0012-0015
- * (from LibreELEC), as in Jernej Skrabec's H616 AC300 description.
- * The CCU's 25 MHz EPHY clock alone was tried first and is not enough: the
- * PHY stayed silent. See docs/ethernet.md.
+ * Its 24 MHz input clock is the 24 MHz oscillator routed through PWM5's
+ * hardware bypass onto PA12, which is wired to the AC300 inside the package.
+ * The H616 PWM driver exports that bypass as clock <&pwm 5>: James
+ * Hilliard's v12 series in patches/linux/0027-0030.
+ *
+ * Tried and failed (see docs/ethernet.md):
+ *  - the CCU 25 MHz EPHY clock: the PHY stayed silent;
+ *  - a pwm-clock on LibreELEC's PWM driver: the link flapped every ~1 s,
+ *    consistent with the output being rounded to 25 MHz while the AC300
+ *    was programmed for 24 MHz.
  */
 &sid {
 	ephy_configuration: ephy-configuration@2c {
@@ -93,18 +98,9 @@
 	};
 };
 
-/ {
-	ac300_pwm_clk: ac300-clock {
-		compatible = "pwm-clock";
-		#clock-cells = <0>;
-		clock-frequency = <24000000>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&pwm5_pin>;
-		pwms = <&pwm 5 42 0>;
-	};
-};
-
 &pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm5_pin>;
 	status = "okay";
 };
 
@@ -114,8 +110,17 @@
 		reg = <0x05030000 0x10000>;
 		interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "macirq";
-		clocks = <&ccu CLK_BUS_EMAC1>;
-		clock-names = "stmmaceth";
+		/*
+		 * EXPERIMENT: the AC300 seems to need the CCU's 25 MHz EPHY clock
+		 * (0x970) in addition to its 24 MHz PWM5 input. With only the
+		 * PWM5 clock, autonegotiation completes but the 100 Mbps link
+		 * drops ~0.7 s later. Armbian's CB1 AC300 node feeds both, and the
+		 * vendor U-Boot enables an "EPHY TX clock". stmmac enables an
+		 * optional "pclk" for the MAC's lifetime, so pass the clock that
+		 * way until the AC300 driver can take a second clock.
+		 */
+		clocks = <&ccu CLK_BUS_EMAC1>, <&ccu CLK_EMAC_25M>;
+		clock-names = "stmmaceth", "pclk";
 		resets = <&ccu RST_BUS_EMAC1>;
 		reset-names = "stmmaceth";
 		syscon = <&syscon>;
@@ -136,7 +141,7 @@
 				reg = <0>;
 				#address-cells = <1>;
 				#size-cells = <0>;
-				clocks = <&ac300_pwm_clk>;
+				clocks = <&pwm 5>;
 				vcc-supply = <&reg_dldo1>;
 				nvmem-cells = <&ephy_configuration>;
 				nvmem-cell-names = "configuration";
@@ -180,12 +185,6 @@
 	i2c1_pi_pins: i2c1-pi-pins {
 		pins = "PI7", "PI8";
 		function = "i2c1";
-	};
-
-	/* 24 MHz clock out to the co-packaged AC300 (inside the package). */
-	pwm5_pin: pwm5-pin {
-		pins = "PA12";
-		function = "pwm5";
 	};
 
 	/* Internal RMII link from EMAC1 to the co-packaged EPHY. */

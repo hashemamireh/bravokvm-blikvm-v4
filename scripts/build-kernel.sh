@@ -5,14 +5,16 @@ L=$SRC/linux
 B=$WORK/build/linux
 mkdir -p "$B"
 DTSDIR=$L/arch/arm64/boot/dts/allwinner
-log "Linux $LINUX_REF: applying patches/linux/*.patch"
+log "Linux $LINUX_REF: clean tree + patches/linux/*.patch"
+# Start every build from the pristine pinned tree so the patch set is applied
+# exactly once, in order. The build itself is out-of-tree (O=), so this only
+# touches sources; make rebuilds just the files whose content changed.
+git -C "$L" reset -q --hard
+git -C "$L" clean -q -f -d
 for p in "$REPO"/patches/linux/*.patch; do
 	[ -e "$p" ] || continue
-	if git -C "$L" apply --check --reverse "$p" 2>/dev/null; then
-		echo "already applied: $(basename "$p")"
-	else
-		git -C "$L" apply "$p" && echo "applied: $(basename "$p")"
-	fi
+	git -C "$L" apply "$p" || { echo "FAILED: $(basename "$p")"; exit 1; }
+	echo "applied: $(basename "$p")"
 done
 log "Linux $LINUX_REF: adding board DTS"
 cp "$REPO/dts/sun50i-h616-blikvm-v4.dts" "$DTSDIR/"
