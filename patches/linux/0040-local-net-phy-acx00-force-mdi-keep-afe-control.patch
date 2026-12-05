@@ -1,0 +1,70 @@
+From: blikvm-v4-open
+Subject: [PATCH] net: phy: acx00: add x-powers,force-mdi and x-powers,keep-afe-control
+
+On the BliKVM v4 (MangoPi MCore, H616 + AC300, SID EPHY config 0x0506)
+the 100BASE-TX link drops ~0.7 s after every autonegotiation unless BOTH:
+
+- the PHY runs in MDI: in MDI-X (which auto mode resolves to about half
+  the time) it flaps even with all tuning registers at reset defaults;
+- page 8 register 0x18 (AFE control) keeps its reset value 0x0007: the
+  0x00bc this driver writes makes it flap even in MDI.
+
+Measured on hardware with an EPHY reset between trials: defaults + MDI
+stable; each driver tuning value alone + MDI stable except page 8 0x18;
+all values except page 8 0x18 + MDI stable; all values + MDI flapping.
+Add two package-node booleans so the board can request both.
+---
+diff --git a/drivers/net/phy/xpowers/acx00.c b/drivers/net/phy/xpowers/acx00.c
+index cee6c7ff0..7154dbe3e 100644
+--- a/drivers/net/phy/xpowers/acx00.c
++++ b/drivers/net/phy/xpowers/acx00.c
+@@ -35,6 +35,7 @@
+ #define ACX00_PAGE0_GLOBAL_CONFIG_REG		0x13
+ #define ACX00_PAGE0_XMII_RX_CLOCK_INVERT	BIT(12)
+ #define ACX00_PAGE0_MDI_MODE_MASK		GENMASK(1, 0)
++#define ACX00_PAGE0_MDI_MODE_MDI		0
+ #define ACX00_PAGE0_MDI_MODE_AUTO		2
+ 
+ #define ACX00_PAGE1_APS_CONTROL_REG		0x12
+@@ -91,6 +92,8 @@ struct acx00_ephy_priv {
+ 	bool is_ac300;
+ 	bool use_low_calibration_tuning;
+ 	bool xmii_rx_clock_inverted;
++	bool force_mdi;
++	bool keep_afe_control;
+ };
+ 
+ static int acx00_ephy_read_page(struct phy_device *phydev)
+@@ -278,6 +281,10 @@ static int acx00_ephy_init_package(struct phy_device *phydev,
+ 	priv->xmii_rx_clock_inverted =
+ 		of_property_read_bool(package_node,
+ 				      "x-powers,xmii-rx-clock-inverted");
++	priv->force_mdi =
++		of_property_read_bool(package_node, "x-powers,force-mdi");
++	priv->keep_afe_control =
++		of_property_read_bool(package_node, "x-powers,keep-afe-control");
+ 
+ 	if (priv->is_ac300)
+ 		priv->control =
+@@ -391,7 +398,8 @@ static int __acx00_ephy_config_init(struct phy_device *phydev)
+ 	lockdep_assert_held(&priv->state_lock);
+ 
+ 	global_config = FIELD_PREP(ACX00_PAGE0_MDI_MODE_MASK,
+-				   ACX00_PAGE0_MDI_MODE_AUTO);
++				   priv->force_mdi ? ACX00_PAGE0_MDI_MODE_MDI :
++						     ACX00_PAGE0_MDI_MODE_AUTO);
+ 	if (priv->xmii_rx_clock_inverted)
+ 		global_config |= ACX00_PAGE0_XMII_RX_CLOCK_INVERT;
+ 
+@@ -465,8 +473,9 @@ static int __acx00_ephy_config_init(struct phy_device *phydev)
+ 		if (ret)
+ 			goto out_restore_page;
+ 	}
+-	ret = __phy_write(phydev, ACX00_PAGE8_AFE_CONTROL_REG,
+-			  ACX00_PAGE8_AFE_CONTROL_VALUE);
++	if (!priv->keep_afe_control)
++		ret = __phy_write(phydev, ACX00_PAGE8_AFE_CONTROL_REG,
++				  ACX00_PAGE8_AFE_CONTROL_VALUE);
+ 
+ out_restore_page:
+ 	ret = phy_restore_page(phydev, oldpage, ret);

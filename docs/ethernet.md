@@ -1,5 +1,47 @@
 # Ethernet on the BliKVM v4
 
+## Resolution (2026-12-05): working, 100 Mbps/Full, stable
+
+Verified on hardware: link up on the first negotiation, no flaps over minutes, 0 RX/TX errors, 0% loss pinging the gateway over `eth0`, and DHCP gives an IPv4 address.
+
+The final setup has three parts, all needed:
+
+1. **AC300 input clock:** the 24 MHz oscillator through PWM5's bypass, `clocks = <&pwm 5>`, from James Hilliard's H616 PWM v12 series (`patches/linux/0027`–`0030`). Without an input clock the AC300 does not answer on MDIO at all.
+2. **Force MDI** (`x-powers,force-mdi`). In MDI-X, which auto mode picks about half the time, autonegotiation completes but the 100 Mbps link drops ~0.7 s later, forever, even with every tuning register at its reset default.
+3. **Keep page 8 reg 0x18 (AFE control) at its reset value `0x0007`** (`x-powers,keep-afe-control`). The `0x00bc` the mainline driver writes (Allwinner's BSP value, also used by Armbian) makes the link flap the same way, even in MDI.
+
+Items 2 and 3 are local driver properties added by `patches/linux/0040-local-net-phy-acx00-force-mdi-keep-afe-control.patch`. They are not in the upstream binding, so `dtbs_check` reports them as unexpected.
+
+**Not needed:** the CCU 25 MHz EPHY clock (`CLK_EMAC_25M`). It is off in the final setup and the link is stable. Patch 0001, which fixes that clock's reported rate, is a correct upstream fix but no longer used here.
+
+### How it was found
+
+The earlier attempts below were confounded: the auto MDI/MDI-X choice randomised every result. The work was done live over SSH (docs/dev-loop.md):
+
+- A Python SIOCGMIIREG/SIOCSMIIREG tool read and wrote the PHY registers.
+- Pulsing the EPHY reset (MDIO 16 reg 0 bit 1) restored the tuning defaults between trials.
+
+The results:
+
+| Condition | Result |
+| --- | --- |
+| defaults, MDI | stable (3/3) |
+| defaults, MDI-X | flapping (3/3); page 0 reg `0x19` reads `0880` vs `103b` |
+| MDI + each driver tuning value alone | stable, except page 8 `0x18` = `0x00bc`: flapping |
+| MDI + all driver values except page 8 `0x18` | stable |
+| MDI + all driver values | flapping |
+| 10 Mbit only | stable even before any fix |
+| forced 100FD, no autonegotiation | flapped like autonegotiation |
+
+### Still open
+
+- **Report upstream.** This is worth reporting to the AC300 driver author: is it an AC300 MDI-X erratum, board pair wiring, or a package-specific AFE value?
+- **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves both at values that work; reading its page 0 `0x13` and page 8 `0x18` would confirm.
+
+---
+
+## History
+
 ## Hardware
 
 - **MAC:** the RJ45 port is driven by the H616's **EMAC1**, a 10/100 RMII MAC.

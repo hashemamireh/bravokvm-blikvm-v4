@@ -34,10 +34,10 @@ EXT=/boot/extlinux/extlinux.conf
 
 if [ -n "$GOOD$PROMOTE" ]; then
 	if [ -n "$PROMOTE" ]; then
-		remote "set -e; rw >/dev/null; cp /boot/test/Image /boot/test/$DTB /boot/; sed -i 's/^default .*/default blikvm/' $EXT; sync; ro >/dev/null"
+		remote "set -e; rw >/dev/null; cp /boot/test/Image /boot/test/$DTB /boot/; sed -i 's/^default .*/default blikvm/' $EXT; sync; ro >/dev/null 2>&1 || echo 'note: root still busy, staying rw until the reboot'"
 		echo "promoted the test slot to the known-good entry"
 	else
-		remote "set -e; rw >/dev/null; sed -i 's/^default .*/default blikvm/' $EXT; sync; ro >/dev/null"
+		remote "set -e; rw >/dev/null; sed -i 's/^default .*/default blikvm/' $EXT; sync; ro >/dev/null 2>&1 || echo 'note: root still busy, staying rw until the reboot'"
 		echo "default boot entry: blikvm (known-good)"
 	fi
 	[ -n "$REBOOT" ] && { remote 'systemctl reboot' || true; echo "rebooting $HOST"; }
@@ -57,7 +57,7 @@ if [ -n "$MODULES" ]; then
 	limactl shell builder -- bash -c 'set -e; T=$(mktemp -d); make -s -C ~/blikvm-work/src/linux O=~/blikvm-work/build/linux INSTALL_MOD_PATH=$T INSTALL_MOD_STRIP=1 modules_install; tar -C $T/lib/modules -cz .; rm -rf $T' \
 		| remote 'tar -C /usr/lib/modules -xz && depmod -a $(ls /usr/lib/modules | tail -1)'
 fi
-remote "set -e; [ -f /boot/test/Image ] || cp /boot/Image /boot/test/Image; sed -i 's/^default .*/default test/' $EXT; sync; ro >/dev/null"
+remote "set -e; [ -f /boot/test/Image ] || cp /boot/Image /boot/test/Image; sed -i 's/^default .*/default test/' $EXT; sync; ro >/dev/null 2>&1 || echo 'note: root still busy, staying rw until the reboot'"
 echo "test slot updated; default boot entry: test"
 [ -n "$REBOOT" ] && { remote 'systemctl reboot' || true; echo "rebooting $HOST (watch firmware-images/uart-logs/console.log)"; }
 exit 0

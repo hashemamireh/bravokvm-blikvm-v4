@@ -110,17 +110,8 @@
 		reg = <0x05030000 0x10000>;
 		interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "macirq";
-		/*
-		 * EXPERIMENT: the AC300 seems to need the CCU's 25 MHz EPHY clock
-		 * (0x970) in addition to its 24 MHz PWM5 input. With only the
-		 * PWM5 clock, autonegotiation completes but the 100 Mbps link
-		 * drops ~0.7 s later. Armbian's CB1 AC300 node feeds both, and the
-		 * vendor U-Boot enables an "EPHY TX clock". stmmac enables an
-		 * optional "pclk" for the MAC's lifetime, so pass the clock that
-		 * way until the AC300 driver can take a second clock.
-		 */
-		clocks = <&ccu CLK_BUS_EMAC1>, <&ccu CLK_EMAC_25M>;
-		clock-names = "stmmaceth", "pclk";
+		clocks = <&ccu CLK_BUS_EMAC1>;
+		clock-names = "stmmaceth";
 		resets = <&ccu RST_BUS_EMAC1>;
 		reset-names = "stmmaceth";
 		syscon = <&syscon>;
@@ -145,6 +136,14 @@
 				vcc-supply = <&reg_dldo1>;
 				nvmem-cells = <&ephy_configuration>;
 				nvmem-cell-names = "configuration";
+				/*
+				 * 100BASE-TX only holds in MDI and with page 8
+				 * reg 0x18 at its reset value on this board;
+				 * otherwise the link drops ~0.7 s after every
+				 * autonegotiation (patches/linux/0040).
+				 */
+				x-powers,force-mdi;
+				x-powers,keep-afe-control;
 
 				int_ephy: ethernet-phy@0 {
 					compatible = "ethernet-phy-id0044.1400";

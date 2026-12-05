@@ -49,7 +49,7 @@ cp "$REPO/rootfs/overlay/boot/extlinux/extlinux.conf" "$MNT/boot/extlinux/"   # 
 # to /boot/pikvm.txt, which kvmd-bootconfig applies on first boot and deletes.
 if [ -f "$REPO/local/pikvm.txt" ]; then
 	{ echo; cat "$REPO/local/pikvm.txt"; } >> "$MNT/boot/pikvm.txt"
-	echo "appended local/pikvm.txt ($(grep -cE '^[A-Z_]+=' "$REPO/local/pikvm.txt") settings)"
+	echo "appended local/pikvm.txt ($(grep -cE '^[A-Z_0-9]+=' "$REPO/local/pikvm.txt") settings)"
 fi
 mount "${LOOP}p2" "$MNT/var/lib/kvmd/pst"
 mount "${LOOP}p4" "$MNT/var/lib/kvmd/msd"

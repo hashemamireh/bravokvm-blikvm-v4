@@ -1,7 +1,25 @@
-#!/bin/sh
-# Send text to the board's serial console through uart-console.py's input FIFO.
-#   scripts/uart-send 'ls /boot\n'     (printf escapes are interpreted)
-#   scripts/uart-send --raw < file
-FIFO=${BLIKVM_UART_FIFO:-$HOME/.cache/blikvm-uart/in}
-[ -p "$FIFO" ] || { echo "no console running ($FIFO missing)" >&2; exit 1; }
-if [ "${1:-}" = --raw ]; then cat > "$FIFO"; else printf "$*" > "$FIFO"; fi
+#!/usr/bin/env python3
+"""Send text to the board's serial console via uart-console.py's input FIFO.
+
+    scripts/uart-send '1\\n'          backslash escapes (\\n, \\r, \\x03) are interpreted
+    scripts/uart-send --raw < file
+
+Fails immediately (instead of blocking) when no console is running.
+"""
+import errno
+import os
+import sys
+
+fifo = os.environ.get("BLIKVM_UART_FIFO", os.path.expanduser("~/.cache/blikvm-uart/in"))
+if sys.argv[1:2] == ["--raw"]:
+    data = sys.stdin.buffer.read()
+else:
+    data = " ".join(sys.argv[1:]).encode().decode("unicode_escape").encode("latin-1")
+try:
+    fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+except OSError as e:
+    if e.errno in (errno.ENXIO, errno.ENOENT):
+        sys.exit(f"uart-send: no console running ({fifo}); start scripts/uart-console.py")
+    raise
+os.write(fd, data)
+os.close(fd)

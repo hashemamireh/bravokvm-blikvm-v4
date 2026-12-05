@@ -8,10 +8,16 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. This project r
 - mainline Linux
 - PiKVM's kvmd
 
-**Status:** M2 reached on hardware (2026-12-05).
+**Status:** M3 in progress (2026-12-05).
 
-- **Working:** mainline U-Boot (DDR3) boots Linux 7.4-rc5 to a login prompt from microSD. kvmd, nginx and webterm run. The capture chip and ATX GPIO device links exist.
-- **Fixed in the current build, not yet retested:** `kvmd-otg` (needed a PiKVM gadget patch) and Ethernet (AC300 EPHY init).
+- **Working on hardware:**
+  - mainline U-Boot and Linux 7.4-rc5
+  - kvmd, nginx, webterm and kvmd-otg (USB keyboard/mouse devices present)
+  - HDMI capture device link
+  - Wi-Fi
+  - **Ethernet**, 100 Mbps, stable; see `docs/ethernet.md`
+- **Not yet tested:** ATX pins, mass storage with real ISOs, and the web UI end to end.
+- **SD image:** the 2026-12-05 build includes the Ethernet fix. It was checked file by file, but not yet booted from a freshly written card.
 
 ## Layout
 
