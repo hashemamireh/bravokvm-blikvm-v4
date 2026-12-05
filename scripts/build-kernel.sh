@@ -1,0 +1,38 @@
+#!/bin/sh
+# Build mainline Linux (Image, modules, board DTB) for the BliKVM v4.
+. "$(dirname "$0")/common.sh"
+L=$SRC/linux
+B=$WORK/build/linux
+mkdir -p "$B"
+DTSDIR=$L/arch/arm64/boot/dts/allwinner
+log "Linux $LINUX_REF: applying patches/linux/*.patch"
+for p in "$REPO"/patches/linux/*.patch; do
+	[ -e "$p" ] || continue
+	if git -C "$L" apply --check --reverse "$p" 2>/dev/null; then
+		echo "already applied: $(basename "$p")"
+	else
+		git -C "$L" apply "$p" && echo "applied: $(basename "$p")"
+	fi
+done
+log "Linux $LINUX_REF: adding board DTS"
+cp "$REPO/dts/sun50i-h616-blikvm-v4.dts" "$DTSDIR/"
+grep -q 'sun50i-h616-blikvm-v4.dtb' "$DTSDIR/Makefile" \
+	|| echo 'dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h616-blikvm-v4.dtb' >> "$DTSDIR/Makefile"
+log "config: arm64 defconfig + configs/linux/blikvm-v4.config"
+make -C "$L" O="$B" defconfig >/dev/null
+(cd "$L" && KCONFIG_CONFIG="$B/.config" scripts/kconfig/merge_config.sh -m -O "$B" \
+	"$B/.config" "$REPO/configs/linux/blikvm-v4.config" >"$OUT/kconfig-merge.log" 2>&1)
+make -C "$L" O="$B" olddefconfig >/dev/null
+# Report fragment options that did not survive olddefconfig.
+grep -E '^CONFIG_' "$REPO/configs/linux/blikvm-v4.config" | while IFS= read -r line; do
+	grep -qxF "$line" "$B/.config" || echo "not applied: $line (now: $(grep -E "^(# )?${line%%=*}[= ]" "$B/.config" || echo unset))"
+done | tee "$OUT/kconfig-not-applied.txt"
+log "building Image, modules, dtbs (-j$JOBS)"
+make -C "$L" O="$B" -j"$JOBS" Image modules allwinner/sun50i-h616-blikvm-v4.dtb W=1 \
+	>"$OUT/linux-build.log" 2>&1 || { tail -40 "$OUT/linux-build.log"; exit 1; }
+grep -E 'sun50i-h616-blikvm-v4' "$OUT/linux-build.log" | grep -iE 'warning|error' || echo "no warnings for the board DTS"
+cp "$B/arch/arm64/boot/Image" "$OUT/Image"
+cp "$B/arch/arm64/boot/dts/allwinner/sun50i-h616-blikvm-v4.dtb" "$OUT/"
+cp "$B/.config" "$OUT/linux.config"
+make -C "$L" O="$B" -s kernelrelease > "$OUT/kernelrelease"
+ls -l "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb"; cat "$OUT/kernelrelease"

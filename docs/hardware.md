@@ -14,7 +14,7 @@
 
 | Function | Pin(s) | Linux GPIO | Notes |
 | --- | --- | --- | --- |
-| Debug console UART0 | PH0 TX, PH1 RX | — | 115200 8N1, 3.3 V. Find the pads on the board. |
+| Debug console UART0 | PH0 TX, PH1 RX | — | 115200 8N1. Exposed through an on-board CH340 USB-serial on a USB-C port (`/dev/cu.usbserial-*` on macOS), which also powers the board. |
 | microSD (MMC0) | PF0–PF5, CD PF6 (active low) | — | only storage; eMMC (MMC2) unused |
 | Wi-Fi RTL8723DS (MMC1 SDIO) | PG0–PG5 | — | mainline `rtw88_8723ds` |
 | Bluetooth (UART1) | PG6–PG9; enable PG19, dev-wake PG17, host-wake PG16 | — | `realtek,rtl8723ds-bt` |
@@ -36,6 +36,21 @@
 | ATX reset button (out) | PI16 | 272 | from 2.x, **unverified** |
 | ATX power LED (in) | PH10 | 234 | from 2.x, **unverified** |
 | ATX HDD LED (in) | PH9 | 233 | from 2.x, **unverified** |
+
+## Confirmed on hardware (vendor 3.1.0, warm reboot, 2026-12-05)
+
+From the UART log (`firmware-images/uart-logs/vendor-3.1.0-reboot.log` in the parent project):
+
+- **SoC:** SoC ID 0x1823, reported by TF-A and U-Boot as "Allwinner H616". H616, H618 and H313 share that ID, so this does not settle AC200 vs AC300.
+- **PMIC:** AXP313A. The SPL reports `pmic id is 0x4b`, and Linux reports `AXP20x variant AXP313a found`.
+- **DRAM:** 1 GiB, initialised by U-Boot SPL 2021.10-armbian; boot device MMC1 is the microSD.
+- **Ethernet works on the vendor stack** in this configuration:
+  - U-Boot (`Net: phy interface6`, `eth0: ethernet@5030000`) leaves the EPHY powered.
+  - Linux then binds `Generic PHY` at `stmmac-0:00`: `phy/rmii`, link up 100 Mbps full duplex.
+  - Linux also warns `Current syscon value is not the default 53fe1 (expect 50000)`, so U-Boot also programs the EMAC1 syscon register.
+- **HDMI capture:** `USB2 Video (345f:2131)`, UVC 1.00, enumerated as `usb 3-1` on the EHCI at 0x5200000.
+- **Wi-Fi:** `rtw_8723ds` (mainline rtw88), firmware 48.0.0.
+- **RTC:** PCF8563 registers as `rtc1`; the SoC's internal RTC is `rtc0`.
 
 ## Vendor firmware v3.1.0 facts
 

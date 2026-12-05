@@ -19,14 +19,14 @@ The goal is a firmware image for the BliKVM v4 where every piece running on the 
 | Video encoding | MJPEG only in phase 1 | Mainline has no H.264 *encoder* for H616 (Cedrus decodes only). Hardware H.264 needs the out-of-tree Cedar driver plus Allwinner's closed libraries, so it stays an explicit opt-in. |
 | Updates | Phase 1: reflash the card. Later: RAUC A/B with **our** signing key. | |
 
-## U-Boot board config (to create)
+## U-Boot board config (`configs/u-boot/blikvm_v4_defconfig`)
 
 Start from `orangepi_zero2_defconfig`: H616 with DDR3-1333 and the DRAM tuning values below.
 
 Changes:
 
 - `CONFIG_DEFAULT_DEVICE_TREE="allwinner/sun50i-h616-blikvm-v4"` (our DTS)
-- PMIC: AXP313 (`CONFIG_AXP313_POWER=y`) in place of AXP305
+- PMIC: AXP313 (`CONFIG_AXP313_POWER=y`) in place of AXP305, with `CONFIG_AXP_DCDC3_VOLT=1500`. DCDC3 feeds the DDR3. U-Boot's AXP313 default of 1.1 V is meant for LPDDR4 boards and would likely stop the DRAM working.
 - keep `CONFIG_SUNXI_DRAM_H616_DDR3_1333=y`
 - DRAM tuning from Orange Pi Zero2: `DX_ODT=0x08080808`, `DX_DRI=0x0e0e0e0e`, `CA_DRI=0x0e0e`, `TPR6=0x33808080`, `TPR10=0xf83438`
 
@@ -68,6 +68,6 @@ Everything is scripted in this repo so a build can be reproduced from a clean ch
 1. AC200 or AC300 EPHY? Is the chip an H616 or an H618? See `ethernet.md`.
 2. Do the Orange Pi Zero2 DDR3 parameters work on the MCore?
 3. Are the ATX pins unchanged from 2.x, and is the logic active-high?
-4. Where are the UART0 pads on the carrier?
+4. ~~Where are the UART0 pads on the carrier?~~ Answered: an on-board CH340 exposes UART0 over USB-C.
 5. Is there an SPI NOR flash on SPI0 (vendor DT declares one)?
 6. Does the MS2131 expose audio as a UAC device?

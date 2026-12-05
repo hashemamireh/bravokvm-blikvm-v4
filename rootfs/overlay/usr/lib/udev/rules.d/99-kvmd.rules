@@ -1,0 +1,7 @@
+# BliKVM v4: the MS2131 capture chip is fixed on USB1 port 1.
+SUBSYSTEM=="video4linux", KERNEL=="video[0-9]*", ATTR{index}=="0", \
+	ENV{ID_PATH}=="platform-5200000.usb-usb-0:1:1.0", GROUP="kvmd", SYMLINK+="kvmd-video"
+KERNEL=="hidg0", GROUP="kvmd", SYMLINK+="kvmd-hid-keyboard"
+KERNEL=="hidg1", GROUP="kvmd", SYMLINK+="kvmd-hid-mouse"
+KERNEL=="hidg2", GROUP="kvmd", SYMLINK+="kvmd-hid-mouse-alt"
+KERNEL=="gpiochip0", SYMLINK+="kvmd-gpio"

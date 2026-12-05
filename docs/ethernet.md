@@ -1,55 +1,56 @@
 # Ethernet on the BliKVM v4
 
-## What we know
+## Hardware
 
-- **The MAC:** the RJ45 port is driven by the H616's **EMAC1**. EMAC1 is a 10/100 RMII MAC wired *inside the package*, over PA0–PA9, to a co-packaged X-Powers EPHY. That EPHY is an AC200 on H616 or an AC300 on H618.
-- **The vendor kernel (6.6.63) has no AC200/AC300 driver.** It describes a generic clause-22 PHY at MDIO address **0** and uses the delay properties `rx-delay-ps = 3100` and `tx-delay-ps = 700`.
-- **The vendor U-Boot DT (Armbian 2021.10) describes the PHY at MDIO address 16 (0x10).** The mainline binding says that AC300 package-control registers sit at "16 plus the link PHY address". So U-Boot most likely powers up an **AC300** through MDIO address 16, and Linux then finds the link PHY at 0.
-- **Mainline Linux v7.4** gains all three pieces it needs:
-  - `allwinner,sun50i-h616-emac1` (stmmac sun8i variant; RMII only, no delay properties)
-  - the AC200/AC300 EPHY driver and the `x-powers,{ac200,ac300,acx00}-ephy-package` binding
-  - the AC200 MFD (I2C) driver
+- **MAC:** the RJ45 port is driven by the H616's **EMAC1**, a 10/100 RMII MAC.
+- **PHY:** EMAC1 is wired inside the package, over PA0–PA9, to a co-packaged X-Powers EPHY.
+- **Which EPHY: AC300, confirmed on hardware.** SID efuse offset `0x2c` reads `06 05`, i.e. 0x0506:
+  - bit 8 = 1: AC300
+  - calibration code: 6
+  - bit 9 = 0: no low-calibration tuning
 
-  The H616 PWM driver (needed as AC200's 24 MHz clock) and the SoC dtsi node for EMAC1 are not upstream yet. Our board DTS adds the EMAC1 node itself.
+## Why the first boot had no Ethernet
 
-## Phase 1 (current DTS)
+- **The vendor never initialises the EPHY in Linux.** Their U-Boot (Armbian 2021.10) powers it up and programs the EMAC1 syscon register. Their kernel then treats it as a plain `Generic PHY` at MDIO address 0, and the link comes up at 100 Mbps.
+- **Mainline U-Boot does neither.** So on our first boot the PHY was unpowered and reported no link modes, and the boot failed with:
 
-Same approach as the vendor: a generic C22 PHY at address 0, relying on the bootloader to power the EPHY. This works only if our U-Boot does the same AC300 power-up as the vendor's. Mainline U-Boot probably does not, so phase 1 may only work with the vendor bootloader.
+  ```
+  validation of rmii with support ...6280 ... failed: -EINVAL
+  cannot attach to PHY (error: -EINVAL)
+  ```
 
-Fallbacks for network access during bring-up:
+## Fix: let Linux power the EPHY
 
-- **Wi-Fi:** RTL8723DS through mainline `rtw88_8723ds`.
-- **USB Ethernet:** an adapter on the USB host port.
-- **USB gadget network:** the USB-C port to the Mac, as gadget `ncm`/`ecm`.
+Mainline v7.4 has the three pieces:
 
-## Phase 2 (once phase 1 has told us AC200 or AC300)
+- `allwinner,sun50i-h616-emac1`
+- the AC200/AC300 EPHY driver (`CONFIG_XPOWERS_ACX00_PHY`)
+- the `x-powers,ac300-ephy-package` binding
 
-If it is an AC300, which is likely, replace the MDIO child in the DTS with:
+The AC300 package needs a 24/25/27 MHz input clock and the efuse configuration word. The device tree supplies:
 
-```dts
-mdio1: mdio {
-	compatible = "snps,dwmac-mdio";
-	#address-cells = <1>;
-	#size-cells = <0>;
+- `clocks = <&ac300_pwm_clk>`: a `pwm-clock` at 24 MHz on **PWM5 / PA12**, which is wired to the AC300 inside the package. This follows Jernej Skrabec's H616 AC300 description, carried by LibreELEC.
+  - It needs the H616 PWM driver, which is not mainline yet: `patches/linux/0012`–`0015`.
+  - It also needs `CONFIG_PWM_SUN20I` and `CONFIG_COMMON_CLK_PWM`.
+- `nvmem-cells = <&ephy_configuration>`: a 2-byte SID cell at `0x2c`.
+- `vcc-supply = <&reg_dldo1>`: the 3.3 V supply.
 
-	ephy_package: ethernet-phy-package@0 {
-		compatible = "x-powers,ac300-ephy-package";
-		reg = <0>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-		vcc-supply = <&reg_dldo1>;
-		/* TODO: input clock (24/25/27 MHz) and SID calibration nvmem cell. */
+**First attempt, a failure.** I first used the CCU's 25 MHz EPHY clock (`CLK_EMAC_25M`), with `patches/linux/0001` fixing its reported rate:
 
-		int_ephy: ethernet-phy@0 {
-			compatible = "ethernet-phy-id0044.1400";
-			reg = <0>;
-		};
-	};
-};
-```
+- The AC300 driver bound, and `emac-25m` read 25000000.
+- The PHY still returned all-zero registers: supported modes `0x6280` (no speeds), and `cannot attach to PHY (-EINVAL)`.
+- So the AC300 runs from the PWM5 clock, not that one.
 
-To settle the question on the hardware:
+Patch 0001 stays: it is a correct upstream fix.
 
-- **Serial console:** in U-Boot, `mdio list` and `mdio read 0x10 0` show whether address 16 answers.
-- **Linux:** `cat /sys/bus/mdio_bus/devices/*/phy_id` shows the link PHY's ID, which should be `0x00441400`.
-- **SoC variant:** the SID read by U-Boot (`H616` vs `H618` in the boot banner).
+## Fallbacks if it still does not link
+
+- **Wi-Fi:** RTL8723DS, `rtw88_8723ds`. Set `WIFI_ESSID=` and `WIFI_PASSWD=` in `/boot/pikvm.txt` before first boot.
+- **USB Ethernet:** an adapter on a host port.
+- **Diagnostics:**
+
+  ```sh
+  dmesg | grep -iE 'ac300|ephy|dwmac|eth0'
+  cat /sys/kernel/debug/clk/emac-25m/clk_rate
+  cat /sys/bus/mdio_bus/devices/*/phy_id
+  ```

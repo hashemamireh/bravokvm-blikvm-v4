@@ -8,18 +8,78 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. This project r
 - mainline Linux
 - PiKVM's kvmd
 
-**Status:** M0. The device tree is written and compiles against mainline. Nothing has been tested on hardware yet.
+**Status:** M2 reached on hardware (2026-12-05).
+
+- **Working:** mainline U-Boot (DDR3) boots Linux 7.4-rc5 to a login prompt from microSD. kvmd, nginx and webterm run. The capture chip and ATX GPIO device links exist.
+- **Fixed in the current build, not yet retested:** `kvmd-otg` (needed a PiKVM gadget patch) and Ethernet (AC300 EPHY init).
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `dts/sun50i-h616-blikvm-v4.dts` | Board device tree for mainline Linux v7.4+ |
+| `configs/u-boot/blikvm_v4_defconfig` | U-Boot board config (H616, DDR3, AXP313A, microSD only) |
+| `configs/linux/blikvm-v4.config` | Kernel config fragment merged onto arm64 `defconfig` |
+| `rootfs/overlay/` | Files laid over Arch Linux ARM: v4 kvmd platform (`usr/lib/kvmd/main.yaml`, udev rules), fstab, extlinux.conf, sshd policy |
+| `scripts/versions.env` | Pinned TF-A / U-Boot / Linux versions, rootfs sources and signing keys |
+| `scripts/fetch-sources.sh`, `build-*.sh` | Fetch and build (run inside the VM) |
+| `patches/linux/` | Kernel patches applied by `build-kernel.sh`: the H616 EPHY clock fix and PiKVM's USB-gadget patches (see its README) |
+| `scripts/install-kernel.sh` | Swap a rebuilt kernel, DTB and modules into the existing rootfs, then run `build-image.sh` |
 | `scripts/check-dts.sh` | Compile the DTS against a Linux source tree |
+| `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
 | `reference/vendor-v3.1.0/` | Device trees decompiled from BliCube's v3.1.0 image, for comparison |
+
+## Building
+
+Builds run inside a Debian 13 (arm64) VM managed by [Lima](https://lima-vm.io).
+
+- **Sources and build trees** stay on the VM's own disk (`~/blikvm-work`).
+- **The repo** is read through Lima's read-only mount of your home folder.
+
+```sh
+limactl start --name=builder --cpus=8 --memory=8 --disk=100 template://debian-13
+limactl shell builder -- sudo apt-get install -y build-essential bc bison flex \
+  libssl-dev libelf-dev libgnutls28-dev uuid-dev python3-dev python3-setuptools \
+  python3-pyelftools python3-libfdt swig device-tree-compiler git cpio rsync kmod \
+  libncurses-dev xz-utils dosfstools mtools parted file
+limactl shell builder -- sh "$PWD/scripts/fetch-sources.sh"
+limactl shell builder -- sh "$PWD/scripts/build-uboot.sh"    # TF-A BL31 + U-Boot
+limactl shell builder -- sh "$PWD/scripts/build-kernel.sh"   # Image, modules, DTB
+```
+
+Then the root filesystem and the SD card image. These steps need `gnupg`, `libarchive-tools` and `arch-install-scripts` in the VM, and they use `sudo` inside the VM:
+
+```sh
+limactl shell builder -- env AUTHORIZED_KEYS=/Users/<you>/.ssh/<key>.pub \
+  bash "$PWD/scripts/build-rootfs.sh"   # Arch Linux ARM + PiKVM kvmd + v4 overlay
+limactl shell builder -- bash "$PWD/scripts/build-image.sh"   # -> blikvm-v4-open.img(.xz)
+```
+
+What `build-rootfs.sh` does:
+
+- **Verifies the tarball.** It checks the Arch Linux ARM tarball's GPG signature against the key fingerprint pinned in `versions.env`.
+- **Uses PiKVM's repo.** It adds PiKVM's package repo (`rpi4-aarch64`, signing key pinned) and installs current kvmd, kvmd-webterm and the read-only-root helpers.
+- **Installs our parts:** the v4 platform files from `rootfs/overlay/`, our kernel and our modules.
+- **Removes default credentials.** It deletes the tarball's `alarm` user and sets random root and web-admin passwords. These are written only to `~/blikvm-work/out/credentials.txt` in the VM.
+- **SSH is key-only.** Without `AUTHORIZED_KEYS`, SSH login is impossible until a key is added.
+
+On first boot, PiKVM's `kvmd-bootconfig` does three things:
+
+- generates SSH host keys and TLS certificates
+- grows the mass-storage partition to fill the card
+- applies settings from `/boot/pikvm.txt`, for example `WIFI_ESSID=` and `WIFI_PASSWD=`
+
+The root filesystem is read-only, as on PiKVM. Use `rw` / `ro` for maintenance.
+
+Pinned upstream versions are in `scripts/versions.env`. Outputs go to `~/blikvm-work/out/` in the VM:
+
+- `u-boot-sunxi-with-spl.bin`: written to the card at 8 KiB
+- `Image`
+- `sun50i-h616-blikvm-v4.dtb`
+- the build logs, plus lists of any config options that did not apply
 
 ## Checking the device tree
 

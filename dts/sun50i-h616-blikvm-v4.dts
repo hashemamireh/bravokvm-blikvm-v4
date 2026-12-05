@@ -77,15 +77,37 @@
 
 /*
  * Ethernet: EMAC1 is wired inside the package to the co-packaged
- * X-Powers EPHY (AC200 on H616, AC300 on H618) over RMII on PA0-PA9.
+ * X-Powers EPHY over RMII on PA0-PA9.
  *
- * UNVERIFIED. The vendor kernel has no AC200/AC300 driver. It describes a
- * generic clause-22 PHY at MDIO address 0, so the PHY is presumably powered
- * up by the bootloader. Phase 1 keeps that approach.
- * Phase 2 switches to the mainline "x-powers,acx00-ephy-package" binding
- * (merged for v7.4) once we know whether this module has an AC200 or an
- * AC300 and the H616 PWM clock is available. See docs/ethernet.md.
+ * This board's EPHY is an AC300: SID efuse 0x2c reads 0x0506, bit 8 set,
+ * calibration 6. The mainline AC300 driver (v7.4) powers it up itself.
+ * Its 24 MHz input clock comes from PWM5 on PA12 (wired inside the
+ * package), driven by the H616 PWM driver carried in patches/linux/0012-0015
+ * (from LibreELEC), as in Jernej Skrabec's H616 AC300 description.
+ * The CCU's 25 MHz EPHY clock alone was tried first and is not enough: the
+ * PHY stayed silent. See docs/ethernet.md.
  */
+&sid {
+	ephy_configuration: ephy-configuration@2c {
+		reg = <0x2c 0x2>;
+	};
+};
+
+/ {
+	ac300_pwm_clk: ac300-clock {
+		compatible = "pwm-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pwm5_pin>;
+		pwms = <&pwm 5 42 0>;
+	};
+};
+
+&pwm {
+	status = "okay";
+};
+
 &{/soc} {
 	emac1: ethernet@5030000 {
 		compatible = "allwinner,sun50i-h616-emac1";
@@ -109,9 +131,20 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 
-			int_ephy: ethernet-phy@0 {
-				compatible = "ethernet-phy-ieee802.3-c22";
+			ephy_package: ethernet-phy-package@0 {
+				compatible = "x-powers,ac300-ephy-package";
 				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				clocks = <&ac300_pwm_clk>;
+				vcc-supply = <&reg_dldo1>;
+				nvmem-cells = <&ephy_configuration>;
+				nvmem-cell-names = "configuration";
+
+				int_ephy: ethernet-phy@0 {
+					compatible = "ethernet-phy-id0044.1400";
+					reg = <0>;
+				};
 			};
 		};
 	};
@@ -149,6 +182,12 @@
 		function = "i2c1";
 	};
 
+	/* 24 MHz clock out to the co-packaged AC300 (inside the package). */
+	pwm5_pin: pwm5-pin {
+		pins = "PA12";
+		function = "pwm5";
+	};
+
 	/* Internal RMII link from EMAC1 to the co-packaged EPHY. */
 	rmii_pins: rmii-pins {
 		pins = "PA0", "PA1", "PA2", "PA3", "PA4",
@@ -164,7 +203,9 @@
 	axp313: pmic@36 {
 		compatible = "x-powers,axp313a";
 		reg = <0x36>;
-		/* The vendor DT wires no PMIC interrupt. */
+		/* The vendor DT wires no PMIC interrupt line ("interrupts"). */
+		#interrupt-cells = <1>;
+		interrupt-controller;
 		vin1-supply = <&reg_vcc5v>;
 		vin2-supply = <&reg_vcc5v>;
 		vin3-supply = <&reg_vcc5v>;

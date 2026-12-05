@@ -1,0 +1,10 @@
+# Read-only root, as on PiKVM. Use `rw` / `ro` to switch for maintenance.
+LABEL=PIROOT  /                  ext4   ro,discard,noatime,errors=remount-ro  1 1
+LABEL=PIBOOT  /boot              vfat   ro,discard,noatime,errors=remount-ro  1 2
+LABEL=PIPST   /var/lib/kvmd/pst  ext4   ro,discard,noatime,nodev,nosuid,noexec,errors=remount-ro,X-kvmd.pst-user=kvmd-pst  0 2
+LABEL=PIMSD   /var/lib/kvmd/msd  ext4   ro,discard,noatime,nodev,nosuid,noexec,errors=remount-ro,X-kvmd.otgmsd-user=kvmd  0 2
+tmpfs         /var/lib/systemd   tmpfs  mode=0755               0 0
+tmpfs         /var/lib/private   tmpfs  mode=0700               0 0
+tmpfs         /var/log           tmpfs  nodev,nosuid            0 0
+tmpfs         /var/tmp           tmpfs  nodev,nosuid,mode=1777  0 0
+tmpfs         /tmp               tmpfs  nodev,nosuid,mode=1777  0 0

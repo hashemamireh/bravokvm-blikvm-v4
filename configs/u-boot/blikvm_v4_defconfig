@@ -1,0 +1,32 @@
+# U-Boot defconfig for the BliKVM v4 (MangoPi MCore, H616, DDR3, AXP313A).
+# DRAM timing starts from orangepi_zero2_defconfig (H616 + DDR3-1333).
+# UNVERIFIED on hardware: if the SPL hangs after "DRAM:", these are the
+# values to revisit (see docs/PLAN.md).
+CONFIG_ARM=y
+CONFIG_ARCH_SUNXI=y
+CONFIG_DEFAULT_DEVICE_TREE="allwinner/sun50i-h616-blikvm-v4"
+CONFIG_SPL=y
+CONFIG_MACH_SUN50I_H616=y
+CONFIG_SUNXI_DRAM_H616_DDR3_1333=y
+CONFIG_DRAM_SUNXI_DX_ODT=0x08080808
+CONFIG_DRAM_SUNXI_DX_DRI=0x0e0e0e0e
+CONFIG_DRAM_SUNXI_CA_DRI=0x0e0e
+CONFIG_DRAM_SUNXI_TPR6=0x33808080
+CONFIG_DRAM_SUNXI_TPR10=0xf83438
+# PMIC: AXP313A on R_I2C. DCDC3 feeds the DRAM: 1.5 V for DDR3 (vendor DT),
+# NOT the 1.1 V U-Boot defaults to for AXP313 (LPDDR4 boards).
+CONFIG_R_I2C_ENABLE=y
+CONFIG_SPL_I2C=y
+CONFIG_SPL_SYS_I2C_LEGACY=y
+CONFIG_SYS_I2C_MVTWSI=y
+CONFIG_SYS_I2C_SLAVE=0x7f
+CONFIG_SYS_I2C_SPEED=400000
+CONFIG_AXP313_POWER=y
+CONFIG_AXP_DCDC3_VOLT=1500
+# Heartbeat LED on PC13 (2*32+13) lights as soon as the SPL runs.
+CONFIG_SPL_SUNXI_LED_STATUS=y
+CONFIG_SPL_SUNXI_LED_STATUS_GPIO=77
+# CONFIG_SYS_MALLOC_CLEAR_ON_INIT is not set
+# Boot from microSD only. No network, USB or SPI flash in the bootloader:
+# less to trust, less attack surface.
+# CONFIG_NET is not set
