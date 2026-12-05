@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * BliKVM v4: MangoPi MCore (Allwinner H616) on the BliKVM v4 carrier.
+ *
+ * Written for mainline Linux (v7.4 and later; EMAC1 needs v7.4). Pin and
+ * regulator values come from the device tree in BliCube's v3.1.0 firmware
+ * (Linux 6.6.63), see reference/vendor-v3.1.0/. Items marked UNVERIFIED have
+ * not been tested on hardware yet.
+ */
+
+/dts-v1/;
+
+#include "sun50i-h616.dtsi"
+#include "sun50i-h616-cpu-opp.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "BliKVM v4";
+	compatible = "blikvm,blikvm-v4", "mgcc,mangopi-mcore",
+		     "allwinner,sun50i-h616";
+
+	aliases {
+		ethernet0 = &emac1;
+		mmc0 = &mmc0;
+		mmc1 = &mmc1;
+		serial0 = &uart0;
+		serial1 = &uart1;
+	};
+
+	chosen {
+		/* UART0 on PH0 (TX) / PH1 (RX). */
+		stdout-path = "serial0:115200n8";
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-0 {
+			function = LED_FUNCTION_HEARTBEAT;
+			color = <LED_COLOR_ID_RED>;
+			gpios = <&pio 2 13 GPIO_ACTIVE_HIGH>; /* PC13 */
+			linux,default-trigger = "heartbeat";
+		};
+
+		led-1 {
+			function = LED_FUNCTION_STATUS;
+			gpios = <&pio 8 5 GPIO_ACTIVE_LOW>; /* PI5 */
+			default-state = "off";
+		};
+	};
+
+	reg_vcc5v: regulator-vcc5v {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-5v";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+
+	reg_usb1_vbus: regulator-usb1-vbus {
+		compatible = "regulator-fixed";
+		regulator-name = "usb1-vbus";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		vin-supply = <&reg_vcc5v>;
+		enable-active-high;
+		gpio = <&pio 2 8 GPIO_ACTIVE_HIGH>; /* PC8 */
+	};
+};
+
+&cpu0 {
+	cpu-supply = <&reg_dcdc2>;
+};
+
+/*
+ * Ethernet: EMAC1 is wired inside the package to the co-packaged
+ * X-Powers EPHY (AC200 on H616, AC300 on H618) over RMII on PA0-PA9.
+ *
+ * UNVERIFIED. The vendor kernel has no AC200/AC300 driver. It describes a
+ * generic clause-22 PHY at MDIO address 0, so the PHY is presumably powered
+ * up by the bootloader. Phase 1 keeps that approach.
+ * Phase 2 switches to the mainline "x-powers,acx00-ephy-package" binding
+ * (merged for v7.4) once we know whether this module has an AC200 or an
+ * AC300 and the H616 PWM clock is available. See docs/ethernet.md.
+ */
+&{/soc} {
+	emac1: ethernet@5030000 {
+		compatible = "allwinner,sun50i-h616-emac1";
+		reg = <0x05030000 0x10000>;
+		interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "macirq";
+		clocks = <&ccu CLK_BUS_EMAC1>;
+		clock-names = "stmmaceth";
+		resets = <&ccu RST_BUS_EMAC1>;
+		reset-names = "stmmaceth";
+		syscon = <&syscon>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&rmii_pins>;
+		phy-mode = "rmii";
+		phy-handle = <&int_ephy>;
+		phy-supply = <&reg_dldo1>;
+		status = "okay";
+
+		mdio1: mdio {
+			compatible = "snps,dwmac-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			int_ephy: ethernet-phy@0 {
+				compatible = "ethernet-phy-ieee802.3-c22";
+				reg = <0>;
+			};
+		};
+	};
+};
+
+&mmc0 {
+	/* microSD, the only boot/storage device (eMMC on MMC2 is unused). */
+	vmmc-supply = <&reg_dldo1>;
+	cd-gpios = <&pio 5 6 GPIO_ACTIVE_LOW>; /* PF6 */
+	disable-wp;
+	bus-width = <4>;
+	status = "okay";
+};
+
+&mmc1 {
+	/* RTL8723DS Wi-Fi over SDIO (mainline rtw88_8723ds). */
+	vmmc-supply = <&reg_dldo1>;
+	vqmmc-supply = <&reg_dldo1>;
+	bus-width = <4>;
+	non-removable;
+	status = "okay";
+};
+
+&pio {
+	vcc-pa-supply = <&reg_dldo1>;
+	vcc-pc-supply = <&reg_dldo1>;
+	vcc-pf-supply = <&reg_dldo1>;
+	vcc-pg-supply = <&reg_dldo1>;
+	vcc-ph-supply = <&reg_dldo1>;
+	vcc-pi-supply = <&reg_dldo1>;
+
+	/* PI7/PI8, not in the SoC dtsi. */
+	i2c1_pi_pins: i2c1-pi-pins {
+		pins = "PI7", "PI8";
+		function = "i2c1";
+	};
+
+	/* Internal RMII link from EMAC1 to the co-packaged EPHY. */
+	rmii_pins: rmii-pins {
+		pins = "PA0", "PA1", "PA2", "PA3", "PA4",
+		       "PA5", "PA6", "PA7", "PA8", "PA9";
+		function = "emac1";
+		drive-strength = <40>;
+	};
+};
+
+&r_i2c {
+	status = "okay";
+
+	axp313: pmic@36 {
+		compatible = "x-powers,axp313a";
+		reg = <0x36>;
+		/* The vendor DT wires no PMIC interrupt. */
+		vin1-supply = <&reg_vcc5v>;
+		vin2-supply = <&reg_vcc5v>;
+		vin3-supply = <&reg_vcc5v>;
+
+		regulators {
+			/* Supplies VCC-PLL, so needs to be always on. */
+			reg_aldo1: aldo1 {
+				regulator-always-on;
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+				regulator-name = "vcc1v8";
+			};
+
+			/* Supplies VCC-IO, so needs to be always on. */
+			reg_dldo1: dldo1 {
+				regulator-always-on;
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-name = "vcc-sys";
+			};
+
+			reg_dcdc1: dcdc1 {
+				regulator-always-on;
+				regulator-min-microvolt = <810000>;
+				regulator-max-microvolt = <1160000>;
+				regulator-name = "vdd-gpu-sys";
+			};
+
+			reg_dcdc2: dcdc2 {
+				regulator-always-on;
+				regulator-min-microvolt = <810000>;
+				regulator-max-microvolt = <1200000>;
+				regulator-name = "vdd-cpu";
+			};
+
+			/* 1.5 V: DDR3, per the vendor DT. */
+			reg_dcdc3: dcdc3 {
+				regulator-always-on;
+				regulator-min-microvolt = <1500000>;
+				regulator-max-microvolt = <1500000>;
+				regulator-name = "vdd-dram";
+			};
+		};
+	};
+};
+
+&i2c1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1_pi_pins>;
+	status = "okay";
+
+	rtc@51 {
+		compatible = "nxp,pcf8563";
+		reg = <0x51>;
+	};
+};
+
+&spi1 {
+	/*
+	 * Front-panel ST7789 240x240 LCD. As in the vendor firmware, it is
+	 * driven from userspace through spidev. Its control lines are plain
+	 * GPIOs (not claimed here): DC = PI3, RST = PI6, backlight = PI4.
+	 * Buttons: page = PI2, backlight toggle = PI1.
+	 */
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi1_pins>, <&spi1_cs0_pin>;
+	status = "okay";
+
+	spidev@0 {
+		compatible = "rohm,dh2228fv"; /* spidev placeholder, as upstream boards do */
+		reg = <0>;
+		spi-max-frequency = <16000000>;
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_ph_pins>;
+	status = "okay";
+};
+
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1_pins>, <&uart1_rts_cts_pins>;
+	uart-has-rtscts;
+	status = "okay";
+
+	bluetooth {
+		compatible = "realtek,rtl8723ds-bt";
+		device-wake-gpios = <&pio 6 17 GPIO_ACTIVE_HIGH>; /* PG17 */
+		enable-gpios = <&pio 6 19 GPIO_ACTIVE_HIGH>; /* PG19 */
+		host-wake-gpios = <&pio 6 16 GPIO_ACTIVE_HIGH>; /* PG16 */
+	};
+};
+
+/* USB0: device (gadget) port to the target computer: HID, mass storage. */
+&usbotg {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&usbphy {
+	usb1_vbus-supply = <&reg_usb1_vbus>;
+	status = "okay";
+};
+
+/* USB1 port 1 carries the internal MS2131 HDMI capture chip. */
+&ehci1 {
+	status = "okay";
+};
+
+&ohci1 {
+	status = "okay";
+};
+
+&ehci2 {
+	status = "okay";
+};
+
+&ohci2 {
+	status = "okay";
+};
+
+&ehci3 {
+	status = "okay";
+};
+
+&ohci3 {
+	status = "okay";
+};
+
+/*
+ * Not described (deliberately):
+ * - ATX power control: plain GPIOs used from userspace by kvmd:
+ *   power button PH4, reset button PI16 (outputs), power LED PH10,
+ *   HDD LED PH9 (inputs). Values from BliKVM 2.x; UNVERIFIED on 3.x.
+ * - Cedar VE hardware video encoder: needs an out-of-tree driver and
+ *   Allwinner's closed userspace libraries. Phase 1 streams MJPEG
+ *   straight from the MS2131 instead.
+ * - SPI0 NOR flash: declared by the vendor DT without pinmux; presence
+ *   unknown. Leave disabled until checked on the board.
+ */

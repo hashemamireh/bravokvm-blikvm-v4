@@ -1,0 +1,6 @@
+build/
+*.dtb
+*.pre.dts
+*.img
+*.img.xz
+*.DS_Store

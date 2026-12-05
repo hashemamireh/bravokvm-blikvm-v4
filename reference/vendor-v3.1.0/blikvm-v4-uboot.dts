@@ -1,0 +1,1037 @@
+/dts-v1/;
+
+/ {
+	#address-cells = <0x02>;
+	#size-cells = <0x02>;
+	compatible = "mgcc,mangopi-mcore", "allwinner,sun50i-h616";
+	interrupt-parent = <0x01>;
+	model = "MangoPi Mcore";
+
+	__symbols__ {
+		axp305 = "/soc/rsb@7083000/pmic@745";
+		binman = "/binman";
+		ccu = "/soc/clock@3001000";
+		cpu0 = "/cpus/cpu@0";
+		cpu1 = "/cpus/cpu@1";
+		cpu2 = "/cpus/cpu@2";
+		cpu3 = "/cpus/cpu@3";
+		ehci0 = "/soc/usb@5101000";
+		ehci1 = "/soc/usb@5200000";
+		ehci2 = "/soc/usb@5310000";
+		ehci3 = "/soc/usb@5311000";
+		emac0 = "/soc/ethernet@5020000";
+		emac1 = "/soc/ethernet@5030000";
+		ext_rgmii_pins = "/soc/pinctrl@300b000/rgmii-pins";
+		gic = "/soc/interrupt-controller@3021000";
+		i2c0 = "/soc/i2c@5002000";
+		i2c0_pins = "/soc/pinctrl@300b000/i2c0-pins";
+		i2c1 = "/soc/i2c@5002400";
+		i2c2 = "/soc/i2c@5002800";
+		i2c3 = "/soc/i2c@5002c00";
+		i2c3_ph_pins = "/soc/pinctrl@300b000/i2c3-ph-pins";
+		i2c4 = "/soc/i2c@5003000";
+		ir = "/soc/ir@7040000";
+		ir_rx_pin = "/soc/pinctrl@300b000/ir_rx_pin";
+		mdio0 = "/soc/ethernet@5020000/mdio";
+		mdio1 = "/soc/ethernet@5030000/mdio";
+		mmc0 = "/soc/mmc@4020000";
+		mmc0_pins = "/soc/pinctrl@300b000/mmc0-pins";
+		mmc1 = "/soc/mmc@4021000";
+		mmc1_pins = "/soc/pinctrl@300b000/mmc1-pins";
+		mmc2 = "/soc/mmc@4022000";
+		mmc2_pins = "/soc/pinctrl@300b000/mmc2-pins";
+		ohci0 = "/soc/usb@5101400";
+		ohci1 = "/soc/usb@5200400";
+		ohci2 = "/soc/usb@5310400";
+		ohci3 = "/soc/usb@5311400";
+		osc24M = "/osc24M_clk";
+		pio = "/soc/pinctrl@300b000";
+		r_ccu = "/soc/clock@7010000";
+		r_i2c = "/soc/i2c@7081400";
+		r_i2c_pins = "/soc/pinctrl@7022000/r-i2c-pins";
+		r_pio = "/soc/pinctrl@7022000";
+		r_rsb = "/soc/rsb@7083000";
+		r_rsb_pins = "/soc/pinctrl@7022000/r-rsb-pins";
+		reg_aldo1 = "/soc/rsb@7083000/pmic@745/regulators/aldo1";
+		reg_aldo2 = "/soc/rsb@7083000/pmic@745/regulators/aldo2";
+		reg_aldo3 = "/soc/rsb@7083000/pmic@745/regulators/aldo3";
+		reg_bldo1 = "/soc/rsb@7083000/pmic@745/regulators/bldo1";
+		reg_dcdca = "/soc/rsb@7083000/pmic@745/regulators/dcdca";
+		reg_dcdcc = "/soc/rsb@7083000/pmic@745/regulators/dcdcc";
+		reg_dcdcd = "/soc/rsb@7083000/pmic@745/regulators/dcdcd";
+		reg_dcdce = "/soc/rsb@7083000/pmic@745/regulators/dcdce";
+		reg_usb1_vbus = "/usb1-vbus";
+		reg_vcc5v = "/vcc5v";
+		rmii_phy = "/soc/ethernet@5030000/mdio/ethernet-phy@16";
+		rmii_pins = "/soc/pinctrl@300b000/rmii-pins";
+		rtc = "/soc/rtc@7000000";
+		spi0 = "/soc/spi@5010000";
+		spi0_pins = "/soc/pinctrl@300b000/spi0-pins";
+		spi1 = "/soc/spi@5011000";
+		spi1_cs_pin = "/soc/pinctrl@300b000/spi1-cs-pin";
+		spi1_pins = "/soc/pinctrl@300b000/spi1-pins";
+		sram_c = "/soc/syscon@3000000/sram@28000";
+		syscon = "/soc/syscon@3000000";
+		uart0 = "/soc/serial@5000000";
+		uart0_ph_pins = "/soc/pinctrl@300b000/uart0-ph-pins";
+		uart1 = "/soc/serial@5000400";
+		uart1_pins = "/soc/pinctrl@300b000/uart1-pins";
+		uart1_rts_cts_pins = "/soc/pinctrl@300b000/uart1-rts-cts-pins";
+		uart2 = "/soc/serial@5000800";
+		uart3 = "/soc/serial@5000c00";
+		uart4 = "/soc/serial@5001000";
+		uart5 = "/soc/serial@5001400";
+		usbotg = "/soc/usb@5100000";
+		usbphy = "/soc/phy@5100400";
+		watchdog = "/soc/watchdog@30090a0";
+	};
+
+	aliases {
+		ethernet0 = "/soc/ethernet@5030000";
+		mmc0 = "/soc/mmc@4020000";
+		mmc1 = "/soc/mmc@4022000";
+		serial0 = "/soc/serial@5000000";
+	};
+
+	binman: binman {
+		multiple-images;
+		phandle = <0x4c>;
+
+		u-boot-sunxi-with-spl {
+			filename = "u-boot-sunxi-with-spl.bin";
+			pad-byte = <0xff>;
+
+			blob {
+				filename = "spl/sunxi-spl.bin";
+			};
+
+			fit {
+				#address-cells = <0x01>;
+				description = "Configuration to load ATF before U-Boot";
+				fit,fdt-list = "of-list";
+
+				configurations {
+					default = "@config-DEFAULT-SEQ";
+
+					@config-SEQ {
+						description = "NAME";
+						fdt = "fdt-SEQ";
+						firmware = "atf";
+						loadables = "uboot";
+					};
+				};
+
+				images {
+
+					@fdt-SEQ {
+						compression = "none";
+						description = "NAME";
+						type = "flat_dt";
+					};
+
+					atf {
+						arch = "arm64";
+						compression = "none";
+						description = "ARM Trusted Firmware";
+						entry = <0x40000000>;
+						load = <0x40000000>;
+						os = "arm-trusted-firmware";
+						type = "firmware";
+
+						atf-bl31 {
+							filename = "bl31.bin";
+							missing-msg = "atf-bl31-sunxi";
+						};
+					};
+
+					uboot {
+						arch = "arm64";
+						compression = "none";
+						description = "U-Boot (64-bit)";
+						load = <0x4a000000>;
+						os = "u-boot";
+						type = "standalone";
+
+						u-boot-nodtb {
+						};
+					};
+				};
+			};
+		};
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	cpus {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+
+		cpu0: cpu@0 {
+			clocks = <0x02 0x15>;
+			compatible = "arm,cortex-a53";
+			device_type = "cpu";
+			enable-method = "psci";
+			phandle = <0x03>;
+			reg = <0x00>;
+		};
+
+		cpu1: cpu@1 {
+			clocks = <0x02 0x15>;
+			compatible = "arm,cortex-a53";
+			device_type = "cpu";
+			enable-method = "psci";
+			phandle = <0x04>;
+			reg = <0x01>;
+		};
+
+		cpu2: cpu@2 {
+			clocks = <0x02 0x15>;
+			compatible = "arm,cortex-a53";
+			device_type = "cpu";
+			enable-method = "psci";
+			phandle = <0x05>;
+			reg = <0x02>;
+		};
+
+		cpu3: cpu@3 {
+			clocks = <0x02 0x15>;
+			compatible = "arm,cortex-a53";
+			device_type = "cpu";
+			enable-method = "psci";
+			phandle = <0x06>;
+			reg = <0x03>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-0 {
+			color = <0x01>;
+			default-state = "on";
+			function = "power";
+			gpios = <0x0b 0x02 0x0c 0x00>;
+		};
+
+		led-1 {
+			color = <0x02>;
+			function = "status";
+			gpios = <0x0b 0x02 0x0d 0x00>;
+		};
+	};
+
+	osc24M: osc24M_clk {
+		#clock-cells = <0x00>;
+		clock-frequency = <0x16e3600>;
+		clock-output-names = "osc24M";
+		compatible = "fixed-clock";
+		phandle = <0x07>;
+	};
+
+	pmu {
+		compatible = "arm,cortex-a53-pmu";
+		interrupt-affinity = <0x03 0x04 0x05 0x06>;
+		interrupts = <0x00 0x8c 0x04 0x00 0x8d 0x04 0x00 0x8e 0x04 0x00 0x8f 0x04>;
+	};
+
+	psci {
+		compatible = "arm,psci-0.2";
+		method = "smc";
+	};
+
+	soc {
+		#address-cells = <0x01>;
+		#size-cells = <0x01>;
+		compatible = "simple-bus";
+		ranges = <0x00 0x00 0x00 0x40000000>;
+
+		ccu: clock@3001000 {
+			#clock-cells = <0x01>;
+			#reset-cells = <0x01>;
+			clock-names = "hosc", "losc", "iosc";
+			clocks = <0x07 0x08 0x00 0x08 0x02>;
+			compatible = "allwinner,sun50i-h616-ccu";
+			phandle = <0x02>;
+			reg = <0x3001000 0x1000>;
+		};
+
+		r_ccu: clock@7010000 {
+			#clock-cells = <0x01>;
+			#reset-cells = <0x01>;
+			clock-names = "hosc", "losc", "iosc", "pll-periph";
+			clocks = <0x07 0x08 0x00 0x08 0x02 0x02 0x04>;
+			compatible = "allwinner,sun50i-h616-r-ccu";
+			phandle = <0x18>;
+			reg = <0x7010000 0x400>;
+		};
+
+		emac0: ethernet@5020000 {
+			clock-names = "stmmaceth";
+			clocks = <0x02 0x52>;
+			compatible = "allwinner,sun50i-h616-emac", "allwinner,sun50i-a64-emac";
+			interrupt-names = "macirq";
+			interrupts = <0x00 0x0e 0x04>;
+			phandle = <0x33>;
+			reg = <0x5020000 0x10000>;
+			reset-names = "stmmaceth";
+			resets = <0x02 0x1e>;
+			status = "disabled";
+			syscon = <0x12>;
+
+			mdio0: mdio {
+				#address-cells = <0x01>;
+				#size-cells = <0x00>;
+				compatible = "snps,dwmac-mdio";
+				phandle = <0x34>;
+			};
+		};
+
+		emac1: ethernet@5030000 {
+			allwinner,rx-delay-ps = <0xc1c>;
+			allwinner,tx-delay-ps = <0x2bc>;
+			clock-names = "stmmaceth";
+			clocks = <0x02 0x53>;
+			compatible = "allwinner,sun50i-h616-emac";
+			interrupt-names = "macirq";
+			interrupts = <0x00 0x0f 0x04>;
+			phandle = <0x35>;
+			phy-handle = <0x14>;
+			phy-mode = "rmii";
+			phy-supply = <0x15>;
+			pinctrl-0 = <0x13>;
+			pinctrl-names = "default";
+			reg = <0x5030000 0x10000>;
+			reset-names = "stmmaceth";
+			resets = <0x02 0x1f>;
+			status = "okay";
+			syscon = <0x12 0x01>;
+
+			mdio1: mdio {
+				#address-cells = <0x01>;
+				#size-cells = <0x00>;
+				compatible = "snps,dwmac-mdio";
+				phandle = <0x36>;
+
+				rmii_phy: ethernet-phy@16 {
+					compatible = "ethernet-phy-ieee802.3-c22";
+					phandle = <0x14>;
+					reg = <0x10>;
+				};
+			};
+		};
+
+		i2c0: i2c@5002000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x02 0x48>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x06 0x04>;
+			phandle = <0x2c>;
+			pinctrl-0 = <0x0f>;
+			pinctrl-names = "default";
+			reg = <0x5002000 0x400>;
+			resets = <0x02 0x17>;
+			status = "disabled";
+		};
+
+		i2c1: i2c@5002400 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x02 0x49>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x07 0x04>;
+			phandle = <0x2d>;
+			reg = <0x5002400 0x400>;
+			resets = <0x02 0x18>;
+			status = "disabled";
+		};
+
+		i2c2: i2c@5002800 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x02 0x4a>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x08 0x04>;
+			phandle = <0x2e>;
+			reg = <0x5002800 0x400>;
+			resets = <0x02 0x19>;
+			status = "disabled";
+		};
+
+		i2c3: i2c@5002c00 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x02 0x4b>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x09 0x04>;
+			phandle = <0x2f>;
+			reg = <0x5002c00 0x400>;
+			resets = <0x02 0x1a>;
+			status = "disabled";
+		};
+
+		i2c4: i2c@5003000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x02 0x4c>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x0a 0x04>;
+			phandle = <0x30>;
+			reg = <0x5003000 0x400>;
+			resets = <0x02 0x1b>;
+			status = "disabled";
+		};
+
+		r_i2c: i2c@7081400 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clocks = <0x18 0x08>;
+			compatible = "allwinner,sun50i-h616-i2c", "allwinner,sun6i-a31-i2c";
+			interrupts = <0x00 0x69 0x04>;
+			phandle = <0x43>;
+			reg = <0x7081400 0x400>;
+			resets = <0x18 0x04>;
+			status = "disabled";
+		};
+
+		gic: interrupt-controller@3021000 {
+			#interrupt-cells = <0x03>;
+			compatible = "arm,gic-400";
+			interrupt-controller;
+			interrupts = <0x01 0x09 0xf04>;
+			phandle = <0x01>;
+			reg = <0x3021000 0x1000 0x3022000 0x2000 0x3024000 0x2000 0x3026000 0x2000>;
+		};
+
+		ir: ir@7040000 {
+			clock-names = "apb", "ir";
+			clocks = <0x18 0x09 0x18 0x0b>;
+			compatible = "allwinner,sun50i-h616-ir", "allwinner,sun6i-a31-ir";
+			interrupts = <0x00 0x6a 0x04>;
+			phandle = <0x42>;
+			pinctrl-0 = <0x19>;
+			pinctrl-names = "default";
+			reg = <0x7040000 0x400>;
+			resets = <0x18 0x05>;
+			status = "disabled";
+		};
+
+		mmc0: mmc@4020000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			bus-width = <0x04>;
+			cap-mmc-highspeed;
+			cap-sd-highspeed;
+			cap-sdio-irq;
+			cd-gpios = <0x0b 0x05 0x06 0x01>;
+			clock-names = "ahb", "mmc";
+			clocks = <0x02 0x3f 0x02 0x3c>;
+			compatible = "allwinner,sun50i-h616-mmc", "allwinner,sun50i-a100-mmc";
+			interrupts = <0x00 0x23 0x04>;
+			mmc-ddr-1_8v;
+			mmc-ddr-3_3v;
+			phandle = <0x23>;
+			pinctrl-0 = <0x09>;
+			pinctrl-names = "default";
+			reg = <0x4020000 0x1000>;
+			reset-names = "ahb";
+			resets = <0x02 0x0e>;
+			status = "okay";
+			vmmc-supply = <0x0a>;
+		};
+
+		mmc1: mmc@4021000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			cap-mmc-highspeed;
+			cap-sd-highspeed;
+			cap-sdio-irq;
+			clock-names = "ahb", "mmc";
+			clocks = <0x02 0x40 0x02 0x3d>;
+			compatible = "allwinner,sun50i-h616-mmc", "allwinner,sun50i-a100-mmc";
+			interrupts = <0x00 0x24 0x04>;
+			mmc-ddr-1_8v;
+			mmc-ddr-3_3v;
+			phandle = <0x24>;
+			pinctrl-0 = <0x0c>;
+			pinctrl-names = "default";
+			reg = <0x4021000 0x1000>;
+			reset-names = "ahb";
+			resets = <0x02 0x0f>;
+			status = "disabled";
+		};
+
+		mmc2: mmc@4022000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			cap-mmc-highspeed;
+			cap-sd-highspeed;
+			cap-sdio-irq;
+			clock-names = "ahb", "mmc";
+			clocks = <0x02 0x41 0x02 0x3e>;
+			compatible = "allwinner,sun50i-h616-emmc", "allwinner,sun50i-a100-emmc";
+			interrupts = <0x00 0x25 0x04>;
+			mmc-ddr-1_8v;
+			mmc-ddr-3_3v;
+			phandle = <0x25>;
+			pinctrl-0 = <0x0d>;
+			pinctrl-names = "default";
+			reg = <0x4022000 0x1000>;
+			reset-names = "ahb";
+			resets = <0x02 0x10>;
+			status = "disabled";
+		};
+
+		usbphy: phy@5100400 {
+			#phy-cells = <0x01>;
+			clock-names = "usb0_phy", "usb1_phy", "usb2_phy", "usb3_phy";
+			clocks = <0x02 0x61 0x02 0x63 0x02 0x65 0x02 0x67>;
+			compatible = "allwinner,sun50i-h616-usb-phy";
+			phandle = <0x16>;
+			reg = <0x5100400 0x24 0x5101800 0x14 0x5200800 0x14 0x5310800 0x14 0x5311800 0x14>;
+			reg-names = "phy_ctrl", "pmu0", "pmu1", "pmu2", "pmu3";
+			reset-names = "usb0_reset", "usb1_reset", "usb2_reset", "usb3_reset";
+			resets = <0x02 0x26 0x02 0x27 0x02 0x28 0x02 0x29>;
+			status = "okay";
+			usb1_vbus-supply = <0x17>;
+		};
+
+		pio: pinctrl@300b000 {
+			#gpio-cells = <0x03>;
+			#interrupt-cells = <0x03>;
+			clock-names = "apb", "hosc", "losc";
+			clocks = <0x02 0x1a 0x07 0x08 0x00>;
+			compatible = "allwinner,sun50i-h616-pinctrl";
+			gpio-controller;
+			interrupt-controller;
+			interrupts = <0x00 0x33 0x04 0x00 0x34 0x04 0x00 0x35 0x04 0x00 0x2b 0x04 0x00 0x36 0x04 0x00 0x37 0x04 0x00 0x38 0x04 0x00 0x39 0x04>;
+			phandle = <0x0b>;
+			reg = <0x300b000 0x400>;
+
+			i2c0_pins: i2c0-pins {
+				function = "i2c0";
+				phandle = <0x0f>;
+				pins = "PI6", "PI7";
+			};
+
+			i2c3_ph_pins: i2c3-ph-pins {
+				function = "i2c3";
+				phandle = <0x1f>;
+				pins = "PH4", "PH5";
+			};
+
+			ir_rx_pin: ir_rx_pin {
+				function = "ir_rx";
+				phandle = <0x19>;
+				pins = "PH10";
+			};
+
+			mmc0_pins: mmc0-pins {
+				bias-pull-up;
+				drive-strength = <0x1e>;
+				function = "mmc0";
+				phandle = <0x09>;
+				pins = "PF0", "PF1", "PF2", "PF3", "PF4", "PF5";
+			};
+
+			mmc1_pins: mmc1-pins {
+				bias-pull-up;
+				drive-strength = <0x1e>;
+				function = "mmc1";
+				phandle = <0x0c>;
+				pins = "PG0", "PG1", "PG2", "PG3", "PG4", "PG5";
+			};
+
+			mmc2_pins: mmc2-pins {
+				bias-pull-up;
+				drive-strength = <0x1e>;
+				function = "mmc2";
+				phandle = <0x0d>;
+				pins = "PC0", "PC1", "PC5", "PC6", "PC8", "PC9", "PC10", "PC11", "PC13", "PC14", "PC15", "PC16";
+			};
+
+			ext_rgmii_pins: rgmii-pins {
+				drive-strength = <0x28>;
+				function = "emac0";
+				phandle = <0x1e>;
+				pins = "PI0", "PI1", "PI2", "PI3", "PI4", "PI5", "PI7", "PI8", "PI9", "PI10", "PI11", "PI12", "PI13", "PI14", "PI15", "PI16";
+			};
+
+			rmii_pins: rmii-pins {
+				drive-strength = <0x28>;
+				function = "emac1";
+				phandle = <0x13>;
+				pins = "PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PA8", "PA9";
+			};
+
+			spi0_pins: spi0-pins {
+				function = "spi0";
+				phandle = <0x10>;
+				pins = "PC0", "PC2", "PC3", "PC4";
+			};
+
+			spi1_cs_pin: spi1-cs-pin {
+				function = "spi1";
+				phandle = <0x20>;
+				pins = "PH5";
+			};
+
+			spi1_pins: spi1-pins {
+				function = "spi1";
+				phandle = <0x11>;
+				pins = "PH6", "PH7", "PH8";
+			};
+
+			uart0_ph_pins: uart0-ph-pins {
+				function = "uart0";
+				phandle = <0x0e>;
+				pins = "PH0", "PH1";
+			};
+
+			uart1_pins: uart1-pins {
+				function = "uart1";
+				phandle = <0x21>;
+				pins = "PG6", "PG7";
+			};
+
+			uart1_rts_cts_pins: uart1-rts-cts-pins {
+				function = "uart1";
+				phandle = <0x22>;
+				pins = "PG8", "PG9";
+			};
+		};
+
+		r_pio: pinctrl@7022000 {
+			#gpio-cells = <0x03>;
+			#interrupt-cells = <0x03>;
+			clock-names = "apb", "hosc", "losc";
+			clocks = <0x18 0x02 0x07 0x08 0x00>;
+			compatible = "allwinner,sun50i-h616-r-pinctrl";
+			gpio-controller;
+			interrupt-controller;
+			interrupts = <0x00 0x2b 0x04>;
+			phandle = <0x40>;
+			reg = <0x7022000 0x400>;
+
+			r_i2c_pins: r-i2c-pins {
+				function = "s_i2c";
+				phandle = <0x41>;
+				pins = "PL0", "PL1";
+			};
+
+			r_rsb_pins: r-rsb-pins {
+				function = "s_rsb";
+				phandle = <0x1a>;
+				pins = "PL0", "PL1";
+			};
+		};
+
+		r_rsb: rsb@7083000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clock-frequency = <0x2dc6c0>;
+			clocks = <0x18 0x0d>;
+			compatible = "allwinner,sun50i-h616-rsb", "allwinner,sun8i-a23-rsb";
+			interrupts = <0x00 0x6d 0x04>;
+			phandle = <0x44>;
+			pinctrl-0 = <0x1a>;
+			pinctrl-names = "default";
+			reg = <0x7083000 0x400>;
+			resets = <0x18 0x07>;
+			status = "okay";
+
+			axp305: pmic@745 {
+				#interrupt-cells = <0x01>;
+				aldoin-supply = <0x1b>;
+				bldoin-supply = <0x1b>;
+				cldoin-supply = <0x1b>;
+				compatible = "x-powers,axp305", "x-powers,axp805", "x-powers,axp806";
+				interrupt-controller;
+				phandle = <0x45>;
+				reg = <0x745>;
+				vina-supply = <0x1b>;
+				vinb-supply = <0x1b>;
+				vinc-supply = <0x1b>;
+				vind-supply = <0x1b>;
+				vine-supply = <0x1b>;
+				x-powers,self-working-mode;
+
+				regulators {
+
+					reg_aldo1: aldo1 {
+						phandle = <0x15>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x325aa0>;
+						regulator-min-microvolt = <0x325aa0>;
+						regulator-name = "vcc-sys";
+					};
+
+					reg_aldo2: aldo2 {
+						phandle = <0x46>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x325aa0>;
+						regulator-min-microvolt = <0x325aa0>;
+						regulator-name = "vcc3v3-ext";
+					};
+
+					reg_aldo3: aldo3 {
+						phandle = <0x47>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x325aa0>;
+						regulator-min-microvolt = <0x325aa0>;
+						regulator-name = "vcc3v3-ext2";
+					};
+
+					reg_bldo1: bldo1 {
+						phandle = <0x48>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x1b7740>;
+						regulator-min-microvolt = <0x1b7740>;
+						regulator-name = "vcc1v8";
+					};
+
+					bldo2 {
+					};
+
+					bldo3 {
+					};
+
+					bldo4 {
+					};
+
+					cldo1 {
+					};
+
+					cldo2 {
+					};
+
+					cldo3 {
+					};
+
+					reg_dcdca: dcdca {
+						phandle = <0x49>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x107ac0>;
+						regulator-min-microvolt = <0xc5c10>;
+						regulator-name = "vdd-cpu";
+					};
+
+					reg_dcdcc: dcdcc {
+						phandle = <0x4a>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x107ac0>;
+						regulator-min-microvolt = <0xc5c10>;
+						regulator-name = "vdd-gpu-sys";
+					};
+
+					reg_dcdcd: dcdcd {
+						phandle = <0x4b>;
+						regulator-always-on;
+						regulator-max-microvolt = <0x16e360>;
+						regulator-min-microvolt = <0x16e360>;
+						regulator-name = "vdd-dram";
+					};
+
+					reg_dcdce: dcdce {
+						phandle = <0x0a>;
+						regulator-boot-on;
+						regulator-max-microvolt = <0x325aa0>;
+						regulator-min-microvolt = <0x325aa0>;
+						regulator-name = "vcc-eth-mmc";
+					};
+
+					sw {
+					};
+				};
+			};
+		};
+
+		rtc: rtc@7000000 {
+			#clock-cells = <0x01>;
+			clock-output-names = "osc32k", "osc32k-out", "iosc";
+			compatible = "allwinner,sun50i-h616-rtc", "allwinner,sun50i-h6-rtc";
+			interrupts = <0x00 0x65 0x04 0x00 0x66 0x04>;
+			phandle = <0x08>;
+			reg = <0x7000000 0x400>;
+		};
+
+		uart0: serial@5000000 {
+			clocks = <0x02 0x42>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x00 0x04>;
+			phandle = <0x26>;
+			pinctrl-0 = <0x0e>;
+			pinctrl-names = "default";
+			reg = <0x5000000 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x11>;
+			status = "okay";
+		};
+
+		uart1: serial@5000400 {
+			clocks = <0x02 0x43>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x01 0x04>;
+			phandle = <0x27>;
+			reg = <0x5000400 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x12>;
+			status = "disabled";
+		};
+
+		uart2: serial@5000800 {
+			clocks = <0x02 0x44>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x02 0x04>;
+			phandle = <0x28>;
+			reg = <0x5000800 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x13>;
+			status = "disabled";
+		};
+
+		uart3: serial@5000c00 {
+			clocks = <0x02 0x45>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x03 0x04>;
+			phandle = <0x29>;
+			reg = <0x5000c00 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x14>;
+			status = "disabled";
+		};
+
+		uart4: serial@5001000 {
+			clocks = <0x02 0x46>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x04 0x04>;
+			phandle = <0x2a>;
+			reg = <0x5001000 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x15>;
+			status = "disabled";
+		};
+
+		uart5: serial@5001400 {
+			clocks = <0x02 0x47>;
+			compatible = "snps,dw-apb-uart";
+			interrupts = <0x00 0x05 0x04>;
+			phandle = <0x2b>;
+			reg = <0x5001400 0x400>;
+			reg-io-width = <0x04>;
+			reg-shift = <0x02>;
+			resets = <0x02 0x16>;
+			status = "disabled";
+		};
+
+		spi0: spi@5010000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clock-names = "ahb", "mod";
+			clocks = <0x02 0x4f 0x02 0x4d>;
+			compatible = "allwinner,sun50i-h616-spi", "allwinner,sun8i-h3-spi";
+			interrupts = <0x00 0x0c 0x04>;
+			phandle = <0x31>;
+			pinctrl-0 = <0x10>;
+			pinctrl-names = "default";
+			reg = <0x5010000 0x1000>;
+			resets = <0x02 0x1c>;
+			status = "okay";
+
+			flash@0 {
+				#address-cells = <0x01>;
+				#size-cells = <0x01>;
+				compatible = "jedec,spi-nor";
+				reg = <0x00>;
+				spi-max-frequency = <0x2625a00>;
+			};
+		};
+
+		spi1: spi@5011000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clock-names = "ahb", "mod";
+			clocks = <0x02 0x50 0x02 0x4e>;
+			compatible = "allwinner,sun50i-h616-spi", "allwinner,sun8i-h3-spi";
+			interrupts = <0x00 0x0d 0x04>;
+			phandle = <0x32>;
+			pinctrl-0 = <0x11>;
+			pinctrl-names = "default";
+			reg = <0x5011000 0x1000>;
+			resets = <0x02 0x1d>;
+			status = "disabled";
+		};
+
+		syscon: syscon@3000000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x01>;
+			compatible = "allwinner,sun50i-h616-system-control";
+			phandle = <0x12>;
+			ranges;
+			reg = <0x3000000 0x1000>;
+
+			sram_c: sram@28000 {
+				#address-cells = <0x01>;
+				#size-cells = <0x01>;
+				compatible = "mmio-sram";
+				phandle = <0x1c>;
+				ranges = <0x00 0x28000 0x30000>;
+				reg = <0x28000 0x30000>;
+			};
+		};
+
+		usbotg: usb@5100000 {
+			clocks = <0x02 0x70>;
+			compatible = "allwinner,sun50i-h616-musb", "allwinner,sun8i-h3-musb";
+			dr_mode = "peripheral";
+			extcon = <0x16 0x00>;
+			interrupt-names = "mc";
+			interrupts = <0x00 0x19 0x04>;
+			phandle = <0x37>;
+			phy-names = "usb";
+			phys = <0x16 0x00>;
+			reg = <0x5100000 0x400>;
+			resets = <0x02 0x32>;
+			status = "okay";
+		};
+
+		ehci0: usb@5101000 {
+			clocks = <0x02 0x68 0x02 0x6c 0x02 0x60>;
+			compatible = "allwinner,sun50i-h616-ehci", "generic-ehci";
+			interrupts = <0x00 0x1a 0x04>;
+			phandle = <0x38>;
+			phy-names = "usb";
+			phys = <0x16 0x00>;
+			reg = <0x5101000 0x100>;
+			resets = <0x02 0x2a 0x02 0x2e>;
+			status = "okay";
+		};
+
+		ohci0: usb@5101400 {
+			clocks = <0x02 0x68 0x02 0x60>;
+			compatible = "allwinner,sun50i-h616-ohci", "generic-ohci";
+			interrupts = <0x00 0x1b 0x04>;
+			phandle = <0x39>;
+			phy-names = "usb";
+			phys = <0x16 0x00>;
+			reg = <0x5101400 0x100>;
+			resets = <0x02 0x2a>;
+			status = "okay";
+		};
+
+		ehci1: usb@5200000 {
+			clocks = <0x02 0x69 0x02 0x6d 0x02 0x62>;
+			compatible = "allwinner,sun50i-h616-ehci", "generic-ehci";
+			interrupts = <0x00 0x1c 0x04>;
+			phandle = <0x3a>;
+			phy-names = "usb";
+			phys = <0x16 0x01>;
+			reg = <0x5200000 0x100>;
+			resets = <0x02 0x2b 0x02 0x2f>;
+			status = "okay";
+		};
+
+		ohci1: usb@5200400 {
+			clocks = <0x02 0x69 0x02 0x62>;
+			compatible = "allwinner,sun50i-h616-ohci", "generic-ohci";
+			interrupts = <0x00 0x1d 0x04>;
+			phandle = <0x3b>;
+			phy-names = "usb";
+			phys = <0x16 0x01>;
+			reg = <0x5200400 0x100>;
+			resets = <0x02 0x2b>;
+			status = "okay";
+		};
+
+		ehci2: usb@5310000 {
+			clocks = <0x02 0x6a 0x02 0x6e 0x02 0x64>;
+			compatible = "allwinner,sun50i-h616-ehci", "generic-ehci";
+			interrupts = <0x00 0x1e 0x04>;
+			phandle = <0x3c>;
+			phy-names = "usb";
+			phys = <0x16 0x02>;
+			reg = <0x5310000 0x100>;
+			resets = <0x02 0x2c 0x02 0x30>;
+			status = "disabled";
+		};
+
+		ohci2: usb@5310400 {
+			clocks = <0x02 0x6a 0x02 0x64>;
+			compatible = "allwinner,sun50i-h616-ohci", "generic-ohci";
+			interrupts = <0x00 0x1f 0x04>;
+			phandle = <0x3d>;
+			phy-names = "usb";
+			phys = <0x16 0x02>;
+			reg = <0x5310400 0x100>;
+			resets = <0x02 0x2c>;
+			status = "disabled";
+		};
+
+		ehci3: usb@5311000 {
+			clocks = <0x02 0x6b 0x02 0x6f 0x02 0x66>;
+			compatible = "allwinner,sun50i-h616-ehci", "generic-ehci";
+			interrupts = <0x00 0x20 0x04>;
+			phandle = <0x3e>;
+			phy-names = "usb";
+			phys = <0x16 0x03>;
+			reg = <0x5311000 0x100>;
+			resets = <0x02 0x2d 0x02 0x31>;
+			status = "disabled";
+		};
+
+		ohci3: usb@5311400 {
+			clocks = <0x02 0x6b 0x02 0x66>;
+			compatible = "allwinner,sun50i-h616-ohci", "generic-ohci";
+			interrupts = <0x00 0x21 0x04>;
+			phandle = <0x3f>;
+			phy-names = "usb";
+			phys = <0x16 0x03>;
+			reg = <0x5311400 0x100>;
+			resets = <0x02 0x2d>;
+			status = "disabled";
+		};
+
+		watchdog: watchdog@30090a0 {
+			clocks = <0x07>;
+			compatible = "allwinner,sun50i-h616-wdt", "allwinner,sun6i-a31-wdt";
+			interrupts = <0x00 0x32 0x04>;
+			phandle = <0x1d>;
+			reg = <0x30090a0 0x20>;
+			status = "disabled";
+		};
+	};
+
+	timer {
+		arm,no-tick-in-suspend;
+		compatible = "arm,armv8-timer";
+		interrupts = <0x01 0x0d 0xf04 0x01 0x0e 0xf04 0x01 0x0b 0xf04 0x01 0x0a 0xf04>;
+	};
+
+	reg_usb1_vbus: usb1-vbus {
+		compatible = "regulator-fixed";
+		enable-active-high;
+		gpio = <0x0b 0x02 0x10 0x00>;
+		phandle = <0x17>;
+		regulator-max-microvolt = <0x4c4b40>;
+		regulator-min-microvolt = <0x4c4b40>;
+		regulator-name = "usb1-vbus";
+		status = "okay";
+		vin-supply = <0x1b>;
+	};
+
+	reg_vcc5v: vcc5v {
+		compatible = "regulator-fixed";
+		phandle = <0x1b>;
+		regulator-always-on;
+		regulator-max-microvolt = <0x4c4b40>;
+		regulator-min-microvolt = <0x4c4b40>;
+		regulator-name = "vcc-5v";
+	};
+};
