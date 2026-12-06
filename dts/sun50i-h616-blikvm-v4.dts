@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * BliKVM v4: MangoPi MCore (Allwinner H616) on the BliKVM v4 carrier.
  *
