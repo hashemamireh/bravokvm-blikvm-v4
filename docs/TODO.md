@@ -34,13 +34,24 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 
   Done 2026-12-06: 1001–1003 and 1401 rebased onto v7.4-rc5 and carried; kvmd now sets `wakeup_on_write` and advertises remote wakeup, and `/sys/block/nbd*/disconnect` exists. 1302 (UVC) dropped: it may sleep in the completion handler on v7.4, and only the off-by-default webcam mode uses it. Keyboard input waking a sleeping target: confirmed working 2026-12-06.
 
+- [ ] **P1 H.264** (promoted from P2 on 2026-12-06). It brings lower bandwidth (MJPEG at 1080p is roughly 10–50 Mbps), PiKVM's WebRTC video mode, and HDMI audio, which kvmd only carries alongside H.264. The MS2131 outputs only MJPEG and YUYV, so the H616's video engine has to encode. Options weighed (in the H.264 session, 2026-12-06):
+  - **Software encoding on the CPU:** ruled out (four A53 cores; ustreamer cannot encode in software).
+  - **Mainline Cedrus encoding:** ruled out for now: decode only, encoder work has no timeline.
+  - **Allwinner's closed Cedar libraries:** acceptable in principle (not everything has to be open), but no shortcut: they need Allwinner's out-of-tree `cedar_ve` kernel driver ported to v7.4, glue to feed ustreamer, and they let userspace program an engine that has no IOMMU in front of it (it reads and writes any address in its registers).
+  - **Plan: RedDragon's open driver plus a standard V4L2 encoder interface.** USA-RedDragon/blikvm's `sun50i-ve` kernel patches (0012–0025; the encoder, about 1,400 lines, from woffko/Hardened-BliKVM; GPL-2.0-only) decode MJPEG and encode H.264 on the video engine, and only the driver chooses register values and addresses. We wrap it as a V4L2 memory-to-memory device (MJPEG in, H.264 out), like the Raspberry Pi's codec, so ustreamer, Janus and kvmd's WebRTC work unchanged. Steps:
+    1. Review the patches: code quality, the IOMMU question (0015 says no MMU, 0016 says "behind the IOMMU"), per-file licences.
+    2. Import them into `patches/linux/` and check the engine on the board with RedDragon's own test path.
+    3. Write the V4L2 M2M layer (formats, buffers, bitrate and GOP controls, SPS/PPS), and test it with `v4l2-ctl` and GStreamer.
+    4. Point ustreamer at it (`--h264-sink`, M2M encoder path) and enable Janus; then HDMI audio (below).
+  - The first release can ship with MJPEG regardless.
 - [ ] **P1 HDMI audio.** Does the MS2131 expose a UAC device, and does kvmd's audio path work? Needs `SND_USB_AUDIO`.
 
-  Findings 2026-12-06: the MS2131 has a USB audio interface, and `snd-usb-audio` binds it (ALSA card "USB2 Video"). But kvmd carries audio only over WebRTC (Janus), which needs the H.264 stream; with MJPEG only there is no audio path. So this waits on **P2 H.264**. When that lands: point Janus's `acap` at `hw:Video,0` instead of the tc358743 default.
+  Findings 2026-12-06: the MS2131 has a USB audio interface, and `snd-usb-audio` binds it (ALSA card "USB2 Video"). But kvmd carries audio only over WebRTC (Janus), which needs the H.264 stream; with MJPEG only there is no audio path. So this waits on **P1 H.264** above. When that lands: point Janus's `acap` at `hw:Video,0` instead of the tc358743 default.
 
 - [ ] **P1 Board checks:**
-  - [ ] **RTC:** PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
+  - [ ] **RTC** (deferred 2026-12-06: a backup cell of the right size is on order): PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
   - [ ] **LEDs:** they work.
+  - [ ] **Front-panel buttons** ("page" PI2, "backlight" PI1): both read as GPIO inputs, with the polarity and any debouncing they need, so the LCD daemon or other features can use them.
   - [x] **CPU:** DVFS scales. Done 2026-12-06: the H616 cpufreq driver is now built in (as a module nothing loaded it); 480–1320 MHz, `schedutil`, the CPU rail moves 1.02–1.10 V.
   - [x] **Thermal:** readings look sane (about 41 °C idle, 54 °C at full load on four cores). The DTS now maps the CPU zone's 70 °C trip to cpufreq cooling; the H616 dtsi had trips but no cooling map.
   - [x] **Watchdog:** active and fed by systemd: `RuntimeWatchdogSec=15s` (`etc/systemd/system.conf.d/watchdog.conf`); sunxi-wdt's maximum is 16 s.
@@ -63,7 +74,6 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   - more to be added
 
   Alternatively, a kernel `panel-mipi-dbi` / `st7789v` DRM driver with a console on it.
-- [ ] **P2 H.264.** **Decision:** stay on MJPEG; software x264; mainline Cedrus H.264 *encoding* (not mainline yet); or Allwinner's closed Cedar libraries, which conflict with the trust goal. See the options from the 2026-12-05 session.
 - [ ] **P2 Open questions from PLAN.md:**
   - [ ] Is there SPI NOR flash on SPI0?
   - [ ] Is the chip an H616 or an H618?
@@ -147,7 +157,6 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
 
   Done 2026-12-06: `docs/flashing.md`. Used for the fresh-flash test; the password-change steps worked as written. Update it for the bravoKVM rename and once the LCD shows the address.
 
-- [ ] **P1 Recovery guide:** serial console over USB-C, the U-Boot menu, `ums 0 mmc 0`, and FEL.
 
 ## 4. Reproducibility and version pinning
 
@@ -234,6 +243,8 @@ Not legal advice: verify before release.
   - `kvmd-platform-blikvm-v4` (main.yaml, udev rules, overlay files)
 
   Users then update the way PiKVM users do: `rw; pacman -Syu; ro`. Re-flashing is then needed only for partition-layout changes.
+
+  Decided 2026-12-06: the repo is hosted on **GitHub Releases** (pacman reads a release's assets as a repo: the database and the packages). Packages and the database are signed with a **project key** whose signing subkey is a GitHub Actions secret (`PACKAGES_SIGNING_KEY`, with `PACKAGES_SIGNING_KEY_PASSPHRASE`); the certify-only primary key stays offline with the maintainer. The public key goes in the repo and into the image's pacman keyring, pinned by fingerprint in `versions.env`.
 - [ ] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
 - [x] **P1 Smoke test script, run over SSH:**
   - all services active, with no restarts
@@ -245,7 +256,7 @@ Not legal advice: verify before release.
 
   Done 2026-12-06: `scripts/smoke-test.sh <host>`; also checks failed units, restarts, lockdown, firewall, clock, cpufreq, watchdog and throttling. Passes on the dev card.
 
-- [ ] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early.
+- [ ] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early. GitHub's free arm64 runners (`ubuntu-24.04-arm`) serve public repos; Actions is on by default, and workflows ask for `contents: write` themselves to publish releases.
 - [x] **P1 Update runbook:**
   - **kvmd:**
     - Diff PiKVM's platform configs (`v2-hdmiusb-rpi4.yaml`) and `linux-rpi-pikvm` patches since the last sync.

@@ -26,12 +26,14 @@ The results:
 | Condition | Result |
 | --- | --- |
 | defaults, MDI | stable (3/3) |
-| defaults, MDI-X | flapping (3/3); page 0 reg `0x19` reads `0880` vs `103b` |
+| defaults, MDI-X | flapping (3/3); page 0 reg `0x19` read `0880` (`103b` in MDI with link up)[^reg19] |
 | MDI + each driver tuning value alone | stable, except page 8 `0x18` = `0x00bc`: flapping |
 | MDI + all driver values except page 8 `0x18` | stable |
 | MDI + all driver values | flapping |
 | 10 Mbit only | stable even before any fix |
 | forced 100FD, no autonegotiation | flapped like autonegotiation |
+
+[^reg19]: Page 0 reg `0x19` is not a reliable MDI/MDI-X indicator. It also changes with link and autonegotiation state: it read `0800` with the link down and `000b` with autonegotiation off (upstream/ac300/test-logs/, 2026-12-06). Use the MDI mode field of page 0 reg `0x13` for the configured mode.
 
 ### Still open
 
