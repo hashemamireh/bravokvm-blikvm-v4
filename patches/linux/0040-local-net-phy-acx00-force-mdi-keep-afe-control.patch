@@ -1,4 +1,4 @@
-From: bravoKVM contributors
+From: Hashem Amireh <hashem.linux.contrib.certainty482@passmail.com>
 Subject: [PATCH] net: phy: acx00: add x-powers,force-mdi and x-powers,keep-afe-control
 
 On the BliKVM v4 (MangoPi MCore, H616 + AC300, SID EPHY config 0x0506)
@@ -13,6 +13,8 @@ Measured on hardware with an EPHY reset between trials: defaults + MDI
 stable; each driver tuning value alone + MDI stable except page 8 0x18;
 all values except page 8 0x18 + MDI stable; all values + MDI flapping.
 Add two package-node booleans so the board can request both.
+
+Signed-off-by: Hashem Amireh <hashem.linux.contrib.certainty482@passmail.com>
 ---
 diff --git a/drivers/net/phy/xpowers/acx00.c b/drivers/net/phy/xpowers/acx00.c
 index cee6c7ff0..7154dbe3e 100644

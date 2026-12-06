@@ -3,15 +3,14 @@ From: Maxim Devaev <mdevaev@gmail.com>
 Date: Fri, 28 Aug 2026 18:30:23 +0300
 Subject: [PATCH 1003/1003] pikvm: gadget: hid: Remove string IDs
 
----
- drivers/usb/gadget/function/f_hid.c | 6 ++++++
- 1 file changed, 6 insertions(+)
 
+[bravoKVM: rebased onto v7.4-rc5, where hidg_bind() unwinds through a fail label.]
+---
 diff --git a/drivers/usb/gadget/function/f_hid.c b/drivers/usb/gadget/function/f_hid.c
-index e79d7234d4cf..87dda3119571 100644
+index b7e3fa902..af3d41870 100644
 --- a/drivers/usb/gadget/function/f_hid.c
 +++ b/drivers/usb/gadget/function/f_hid.c
-@@ -298,6 +298,7 @@ static struct usb_descriptor_header *hidg_fs_descriptors_ssreport[] = {
+@@ -293,6 +293,7 @@ static struct usb_descriptor_header *hidg_fs_descriptors_ssreport[] = {
  /*-------------------------------------------------------------------------*/
  /*                                 Strings                                 */
  
@@ -19,7 +18,7 @@ index e79d7234d4cf..87dda3119571 100644
  #define CT_FUNC_HID_IDX	0
  
  static struct usb_string ct_func_string_defs[] = {
-@@ -314,6 +315,7 @@ static struct usb_gadget_strings *ct_func_strings[] = {
+@@ -309,6 +310,7 @@ static struct usb_gadget_strings *ct_func_strings[] = {
  	&ct_func_string_table,
  	NULL,
  };
@@ -37,7 +36,7 @@ index e79d7234d4cf..87dda3119571 100644
  	int			status;
  
  	hidg->get_req = usb_ep_alloc_request(c->cdev->gadget->ep0, GFP_ATOMIC);
-@@ -1193,12 +1197,14 @@ static int hidg_bind(struct usb_configuration *c, struct usb_function *f)
+@@ -1202,6 +1206,7 @@ static int hidg_bind(struct usb_configuration *c, struct usb_function *f)
  	hidg->get_req->context = hidg;
  	hidg->get_report_returned = true;
  
@@ -45,13 +44,11 @@ index e79d7234d4cf..87dda3119571 100644
  	/* maybe allocate device-global string IDs, and patch descriptors */
  	us = usb_gstrings_attach(c->cdev, ct_func_strings,
  				 ARRAY_SIZE(ct_func_string_defs));
- 	if (IS_ERR(us))
- 		return PTR_ERR(us);
+@@ -1210,6 +1215,7 @@ static int hidg_bind(struct usb_configuration *c, struct usb_function *f)
+ 		goto fail;
+ 	}
  	hidg_interface_desc.iInterface = us[CT_FUNC_HID_IDX].id;
 +#	endif
  
  	/* allocate instance-specific interface IDs, and patch descriptors */
  	status = usb_interface_id(c, f);
--- 
-2.55.0
-

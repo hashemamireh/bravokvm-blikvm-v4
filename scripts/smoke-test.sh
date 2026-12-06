@@ -1,0 +1,116 @@
+#!/bin/bash
+# Smoke test a running board over SSH: is everything a user relies on working?
+#
+#   scripts/smoke-test.sh [host]          host defaults to blikvm.local
+#   ETH_WINDOW=60 scripts/smoke-test.sh   watch the Ethernet link longer (s)
+#
+# Prints PASS / WARN / FAIL per check and exits non-zero on any FAIL. Run it
+# after every kernel, kvmd or image change (docs/update-runbook.md), and before
+# promoting a test kernel. Uses the dev SSH key (docs/dev-loop.md); set
+# SSH_OPTS to log in some other way.
+#
+# Video needs an HDMI source plugged in; HID and mass storage need nothing on
+# the USB side (a target computer is reported, not required).
+set -euo pipefail
+HOST=${1:-blikvm.local}
+SSH_OPTS=${SSH_OPTS:--i $HOME/.ssh/blikvm-dev -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/blikvm-dev.known_hosts}
+# shellcheck disable=SC2086
+ssh $SSH_OPTS -o ConnectTimeout=8 "root@$HOST" ETH_WINDOW="${ETH_WINDOW:-20}" bash -s <<'REMOTE'
+set -uo pipefail
+fails=0 warns=0
+pass() { printf 'PASS  %s\n' "$*"; }
+warn() { printf 'WARN  %s\n' "$*"; warns=$((warns + 1)); }
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+api() { curl -s --max-time 10 --unix-socket /run/kvmd/kvmd.sock "http://localhost/$1"; }
+json() { python3 -c "import json,sys; r=json.load(sys.stdin)['result']; print($1)"; }
+
+# Ethernet carrier changes are counted over the whole run.
+eth_changes0=$(cat /sys/class/net/eth0/carrier_changes 2>/dev/null || echo -1)
+eth_t0=$(date +%s)
+
+label=/etc/bravokvm-build; [ -e $label ] || label=/etc/blikvm-build   # images built before the rename
+profile=$(sed -n 's/^profile=//p' $label 2>/dev/null); profile=${profile:-unknown}
+echo "board: $(cat /proc/device-tree/model | tr -d '\0'), $profile image $(sed -n 's/^commit=//p' $label 2>/dev/null), kernel $(uname -r), up $(uptime -p | sed 's/^up //')"
+
+# --- system ------------------------------------------------------------------
+failed=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')
+[ -z "$failed" ] && pass "no failed units" || fail "failed units: $failed"
+
+for u in kvmd kvmd-otg kvmd-nginx kvmd-webterm kvmd-pst kvmd-nbd nftables sshd systemd-networkd systemd-resolved systemd-timesyncd; do
+	systemctl cat "$u" >/dev/null 2>&1 || continue
+	state=$(systemctl is-active "$u")
+	restarts=$(systemctl show -p NRestarts --value "$u")
+	if [ "$state" != active ]; then fail "$u is $state"
+	elif [ "${restarts:-0}" -gt 0 ]; then fail "$u restarted $restarts times since boot"
+	fi
+done
+pass "services checked: kvmd, otg, nginx, webterm, pst, nbd, firewall, sshd, network, resolver, time"
+
+lockdown=$(grep -o '\[[a-z]*\]' /sys/kernel/security/lockdown | tr -d '[]')
+case $profile/$lockdown in
+	release/integrity|dev/*) pass "kernel lockdown: $lockdown ($profile image)" ;;
+	*) fail "kernel lockdown is '$lockdown' on a $profile image" ;;
+esac
+[ "$(findmnt -no OPTIONS / | cut -d, -f1)" = ro ] && pass "root filesystem read-only" || warn "root filesystem is read-write (run 'ro')"
+nft list table inet filter >/dev/null 2>&1 && pass "firewall loaded" || fail "firewall (inet filter) not loaded"
+timedatectl show -p NTPSynchronized --value | grep -q yes && pass "clock synchronised" || warn "clock not synchronised yet"
+
+# --- board ---------------------------------------------------------------------
+f=/sys/devices/system/cpu/cpu0/cpufreq
+if [ -r "$f/scaling_driver" ]; then
+	pass "cpufreq: $(cat $f/scaling_driver), $(( $(cat $f/cpuinfo_min_freq) / 1000 ))-$(( $(cat $f/cpuinfo_max_freq) / 1000 )) MHz"
+else
+	fail "no cpufreq (CPU frequency scaling)"
+fi
+wd=$(systemctl show -p RuntimeWatchdogUSec --value)
+[ "$wd" != 0 ] && [ -e /dev/watchdog0 ] && pass "hardware watchdog fed by systemd ($wd)" || fail "watchdog not in use"
+
+# --- kvmd ----------------------------------------------------------------------
+if info=$(api "info?fields=health") && [ "$(echo "$info" | json "r['health']['throttling']['raw_flags']" 2>/dev/null)" = 0 ]; then
+	pass "kvmd API answers; CPU $(echo "$info" | json "round(r['health']['temp']['cpu'])") C, not throttled"
+else
+	fail "kvmd API: /info failed or the CPU is throttled: $(echo "${info:-no answer}" | head -c 200)"
+fi
+# Not errors for us: ustreamer's note that the MS2131 has no JPEG quality
+# control, and an idle streamer refusing a snapshot.
+errors=$(journalctl -b -u kvmd --no-pager -o cat 2>/dev/null | grep ERROR | grep -vE "HW encoding quality|Can't connect to streamer" || true)
+[ -z "$errors" ] && pass "no kvmd errors this boot" \
+	|| warn "kvmd logged $(echo "$errors" | wc -l) errors this boot, last: $(echo "$errors" | tail -1 | cut -c1-120)"
+
+hid=$(api hid | json "r['online'] and r['keyboard']['online'] and r['mouse']['online']" 2>/dev/null || echo False)
+[ "$hid" = True ] && pass "USB keyboard and mouse online" || fail "HID offline"
+msd=$(api msd | json "r['enabled'] and r['online']" 2>/dev/null || echo False)
+[ "$msd" = True ] && pass "mass storage online" || fail "mass storage offline"
+udc=$(cat /sys/class/udc/*/state 2>/dev/null)
+[ "$udc" = configured ] && echo "info  target computer connected (USB $udc)" || echo "info  no target computer on USB ($udc)"
+
+# Video: a snapshot if the streamer is running for a viewer, else read frames
+# straight from the capture device.
+code=none
+if [ "$(api streamer | json "r['streamer'] is not None" 2>/dev/null)" = True ]; then
+	code=$(curl -s -o /tmp/smoke-snap.jpg -w '%{http_code}' --max-time 10 --unix-socket /run/kvmd/kvmd.sock "http://localhost/streamer/snapshot?allow_offline=0")
+fi
+if [ "$code" = 200 ] && [ "$(head -c 2 /tmp/smoke-snap.jpg | od -An -tx1 | tr -d ' ')" = ffd8 ]; then
+	pass "video: snapshot $(stat -c %s /tmp/smoke-snap.jpg) bytes from the running streamer"
+else
+	out=$(timeout 15 v4l2-ctl -d /dev/kvmd-video --stream-mmap --stream-count=30 --stream-to=/dev/null 2>&1 | tr -cd '<' | wc -c)
+	[ "$out" -ge 30 ] && pass "video: 30 frames read from /dev/kvmd-video" \
+		|| fail "video: only $out of 30 frames from /dev/kvmd-video (HDMI source plugged in?)"
+fi
+rm -f /tmp/smoke-snap.jpg
+
+# --- network -------------------------------------------------------------------
+left=$(( ETH_WINDOW - ($(date +%s) - eth_t0) ))
+[ "$left" -gt 0 ] && sleep "$left"
+eth_changes1=$(cat /sys/class/net/eth0/carrier_changes 2>/dev/null || echo -1)
+if [ "$(cat /sys/class/net/eth0/operstate 2>/dev/null)" != up ]; then
+	fail "eth0 is $(cat /sys/class/net/eth0/operstate 2>/dev/null || echo missing)"
+elif [ "$eth_changes1" != "$eth_changes0" ]; then
+	fail "eth0 link changed $((eth_changes1 - eth_changes0)) times in ${ETH_WINDOW}s"
+else
+	pass "eth0 up at $(cat /sys/class/net/eth0/speed) Mb/s, no link changes in ${ETH_WINDOW}s ($eth_changes1 since boot)"
+fi
+
+echo "result: $fails failed, $warns warnings"
+[ "$fails" = 0 ]
+REMOTE

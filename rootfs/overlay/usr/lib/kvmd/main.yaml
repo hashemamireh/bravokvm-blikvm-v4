@@ -3,6 +3,13 @@
 # /etc/kvmd/override.yaml, not here.
 
 kvmd:
+    info:
+        hw:
+            # kvmd's health check runs the Raspberry Pi's vcgencmd, which
+            # does not exist here; this prints the same format from the H616's
+            # cpufreq and thermal state.
+            vcgencmd_cmd: [/usr/lib/blikvm/throttled]
+
     hid:
         type: otg
 

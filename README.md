@@ -23,11 +23,21 @@ bravoKVM is not affiliated with or endorsed by PiKVM or BliCube; see [Trademarks
   - mass storage: ISOs from the web UI, as CD/DVD (a 6.5 GB Ubuntu ISO booted a PC)
   - Ethernet (100 Mbps; see `docs/ethernet.md`) and Wi-Fi
   - first boot from a freshly written card: keys, certificates, `pikvm.txt`, storage growing to fill the card
-- **Not working or not tested yet:** the front-panel LCD, ATX power control (wired up but untested), H.264 video, HDMI audio.
+- **Not working or not tested yet:** the front-panel LCD, ATX power control (wired up but untested), H.264 video, HDMI audio (the capture chip has it, but kvmd sends audio only with H.264).
 
-To install, see `docs/flashing.md`.
+## Using bravoKVM
 
-## Layout
+- **Install:** `docs/flashing.md`: write the card, Wi-Fi and other first-boot settings, finding the device, default logins, going back to BliCube's firmware.
+- **Secure it:** `docs/securing.md`: passwords, two-factor login, SSH keys, your own TLS certificate, what is reachable.
+- **Everything else** works as on PiKVM: see [PiKVM's documentation](https://docs.pikvm.org). The differences are listed at the end of `docs/flashing.md`.
+- **Updates:** there is no in-place update yet; flash a newer release image.
+- **Security problems:** report them privately, see `SECURITY.md`.
+
+## For developers
+
+Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a board over SSH without rewriting the card (`docs/dev-loop.md`), and `scripts/smoke-test.sh` checks a board after each change. `docs/update-runbook.md` covers taking in new packages, kernels and bootloaders.
+
+### Layout
 
 | Path | What |
 | --- | --- |
@@ -42,6 +52,8 @@ To install, see `docs/flashing.md`.
 | `patches/linux/` | Kernel patches applied by `build-kernel.sh`: the H616 EPHY clock fix and PiKVM's USB-gadget patches (see its README) |
 | `scripts/install-kernel.sh` | Swap a rebuilt kernel, DTB and modules into the existing rootfs, then run `build-image.sh` |
 | `scripts/check-dts.sh` | Compile the DTS against a Linux source tree |
+| `scripts/smoke-test.sh` | Checks a running board over SSH: services, API, USB keyboard/mouse and storage, video, Ethernet, CPU and watchdog |
+| `docs/securing.md`, `docs/update-runbook.md`, `SECURITY.md` | Hardening a device; taking in upstream updates; reporting vulnerabilities |
 | `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
 | `local/` | Gitignored per-developer settings for dev images: `local/pikvm.txt` (e.g. Wi-Fi credentials), `local/authorized_keys` (SSH public keys) |
 | `scripts/gather-sources.sh` | Collects the complete corresponding source (GPL) for a published image |
@@ -54,7 +66,7 @@ To install, see `docs/flashing.md`.
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
 | `reference/vendor-v3.1.0/` | Device trees decompiled from BliCube's v3.1.0 image, for comparison |
 
-## Building
+### Building
 
 Builds run inside a Debian 13 (arm64) VM managed by [Lima](https://lima-vm.io).
 
@@ -113,7 +125,7 @@ Pinned upstream versions are in `scripts/versions.env`. Outputs go to `~/blikvm-
 - `sun50i-h616-blikvm-v4.dtb`
 - the build logs, plus lists of any config options that did not apply
 
-## Checking the device tree
+### Checking the device tree
 
 Needs `dtc` and a C preprocessor:
 

@@ -16,14 +16,14 @@
 | --- | --- | --- | --- |
 | Debug console UART0 | PH0 TX, PH1 RX | — | 115200 8N1. Exposed through an on-board CH340 USB-serial on a USB-C port (`/dev/cu.usbserial-*` on macOS), which also powers the board. |
 | microSD (MMC0) | PF0–PF5, CD PF6 (active low) | — | only storage; eMMC (MMC2) unused |
-| Wi-Fi RTL8723DS (MMC1 SDIO) | PG0–PG5 | — | mainline `rtw88_8723ds` |
-| Bluetooth (UART1) | PG6–PG9; enable PG19, dev-wake PG17, host-wake PG16 | — | `realtek,rtl8723ds-bt` |
-| Ethernet EMAC1 (RMII, internal) | PA0–PA9 | — | see `ethernet.md` |
-| USB0 OTG (to target) | — | — | peripheral only: HID, mass storage, etc. |
+| Wi-Fi RTL8723DS (MMC1 SDIO) | PG0–PG5 | — | mainline `rtw88_8723ds`; works |
+| Bluetooth (UART1) | PG6–PG9; enable PG19, dev-wake PG17, host-wake PG16 | — | `realtek,rtl8723ds-bt`; disabled in our DTS (not needed for a KVM) |
+| Ethernet EMAC1 (RMII, internal) | PA0–PA9 | — | works at 100 Mbps; see `ethernet.md` |
+| USB0 OTG (to target) | — | — | peripheral only; HID and mass storage (CD/DVD) work |
 | USB1 VBUS enable | PC8 | 72 | |
-| HDMI capture MS2131 | USB1 port 1 | — | `/dev/v4l/by-path/platform-5200000.usb-usb-0:1:1.0-video-index0`, UVC MJPEG/YUYV |
-| RTC PCF8563 (I2C1) | PI7, PI8 | — | address 0x51 |
-| PMIC AXP313A (R_I2C) | PL0/PL1 | — | address 0x36; DCDC3 = 1.5 V (DDR3) |
+| HDMI capture MS2131 | USB1 port 1 | — | `/dev/v4l/by-path/platform-5200000.usb-usb-0:1:1.0-video-index0`, UVC MJPEG/YUYV; also a USB audio interface (ALSA card "USB2 Video") |
+| RTC PCF8563 (I2C1) | PI7, PI8 | — | address 0x51; no backup cell fitted, so it loses time without power |
+| PMIC AXP313A (R_I2C) | PL0/PL1 | — | address 0x36; DCDC2 = CPU (0.9–1.1 V with DVFS, 480–1320 MHz), DCDC3 = 1.5 V (DDR3) |
 | LED heartbeat | PC13 | 77 | active high |
 | LED status | PI5 | 261 | active low |
 | LCD ST7789 240×240 (SPI1, spidev1.0) | PH6 CLK, PH7 MOSI, PH8 MISO, PH5 CS | — | |
@@ -32,10 +32,10 @@
 | LCD backlight | PI4 | 260 | |
 | Button "page" | PI2 | 258 | measured by BliCube |
 | Button "backlight" | PI1 | 257 | measured by BliCube |
-| ATX power button (out) | PH4 | 228 | from 2.x, **unverified** |
-| ATX reset button (out) | PI16 | 272 | from 2.x, **unverified** |
-| ATX power LED (in) | PH10 | 234 | from 2.x, **unverified** |
-| ATX HDD LED (in) | PH9 | 233 | from 2.x, **unverified** |
+| ATX power button (out) | PH4 | 228 | from 2.x, **unverified** (no ATX PC to test with) |
+| ATX reset button (out) | PI16 | 272 | from 2.x, **unverified** (no ATX PC to test with) |
+| ATX power LED (in) | PH10 | 234 | from 2.x, **unverified** (no ATX PC to test with) |
+| ATX HDD LED (in) | PH9 | 233 | from 2.x, **unverified** (no ATX PC to test with) |
 
 ## Confirmed on hardware (vendor 3.1.0, warm reboot, 2026-12-05)
 

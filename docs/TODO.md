@@ -30,16 +30,28 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 - [x] **P0 Mass storage.** Done 2026-12-06: Ubuntu 26.04.1 Desktop (6.5 GB) uploaded through the web UI, served in CD/DVD mode, read back on a Mac with the full 6.5 GB visible and a SHA-256 matching Ubuntu's published sum; a Lenovo M720q booted from it.
   - [x] Boot a target from an ISO.
   - [x] Port PiKVM patch **1102** (DVD mode, needed for large ISOs) and 1103 from `patches/linux/pending/`. Done 2026-12-06: rebased onto v7.4-rc5. On the board, `kvmd-otgmsd` loads a 1 GB and a 3 GB image as CD/DVD, read-only, and ejects them; the kernel no longer cuts images above ~2.28 GB (the CD addressing limit). Verified from a host with the Ubuntu ISO above.
-- [ ] **P1 Remaining PiKVM gadget patches:** HID 1001–1003 (remote wakeup and others), UVC 1302, nbd 1401.
+- [x] **P1 Remaining PiKVM gadget patches:** HID 1001–1003 (remote wakeup and others), UVC 1302, nbd 1401.
+
+  Done 2026-12-06: 1001–1003 and 1401 rebased onto v7.4-rc5 and carried; kvmd now sets `wakeup_on_write` and advertises remote wakeup, and `/sys/block/nbd*/disconnect` exists. 1302 (UVC) dropped: it may sleep in the completion handler on v7.4, and only the off-by-default webcam mode uses it. Still to test by hand: keyboard input waking a sleeping target.
+
 - [ ] **P1 HDMI audio.** Does the MS2131 expose a UAC device, and does kvmd's audio path work? Needs `SND_USB_AUDIO`.
+
+  Findings 2026-12-06: the MS2131 has a USB audio interface, and `snd-usb-audio` binds it (ALSA card "USB2 Video"). But kvmd carries audio only over WebRTC (Janus), which needs the H.264 stream; with MJPEG only there is no audio path. So this waits on **P2 H.264**. When that lands: point Janus's `acap` at `hw:Video,0` instead of the tc358743 default.
+
 - [ ] **P1 Board checks:**
   - [ ] **RTC:** PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
   - [ ] **LEDs:** they work.
-  - [ ] **CPU:** DVFS scales.
-  - [ ] **Thermal:** readings look sane.
-  - [ ] **Watchdog:** active and fed by systemd.
-- [ ] **P1 kvmd health noise.** kvmd runs the Raspberry Pi-only `vcgencmd` every few seconds and logs an error each time. Set the platform or health config so it doesn't.
-- [ ] **P1 Bluetooth.** Disable it (the default for a KVM), or add `rtl_bt/rtl8723ds_fw`. Today it is half-initialised.
+  - [x] **CPU:** DVFS scales. Done 2026-12-06: the H616 cpufreq driver is now built in (as a module nothing loaded it); 480–1320 MHz, `schedutil`, the CPU rail moves 1.02–1.10 V.
+  - [x] **Thermal:** readings look sane (about 41 °C idle, 54 °C at full load on four cores). The DTS now maps the CPU zone's 70 °C trip to cpufreq cooling; the H616 dtsi had trips but no cooling map.
+  - [x] **Watchdog:** active and fed by systemd: `RuntimeWatchdogSec=15s` (`etc/systemd/system.conf.d/watchdog.conf`); sunxi-wdt's maximum is 16 s.
+- [x] **P1 kvmd health noise.** kvmd runs the Raspberry Pi-only `vcgencmd` every few seconds and logs an error each time. Set the platform or health config so it doesn't.
+
+  Done 2026-12-06: `kvmd.info.hw.vcgencmd_cmd` points at `/usr/lib/blikvm/throttled`, which prints vcgencmd's format from cpufreq and thermal state. No more errors (was one every 5 s).
+
+- [x] **P1 Bluetooth.** Disable it (the default for a KVM), or add `rtl_bt/rtl8723ds_fw`. Today it is half-initialised.
+
+  Done 2026-12-06: decided to disable it. UART1 is `disabled` in the DTS; no Bluetooth driver loads.
+
 - [ ] **P1 Front-panel LCD** (ST7789 240×240 on SPI1 via spidev; DC PI3, RST PI6, backlight PI4; buttons PI1/PI2). BliCube's daemon is closed, so this is a small daemon of our own. The page button cycles through screens. Candidate contents:
   - hostname and IP addresses (Ethernet and Wi-Fi), link state
   - a QR code for `https://<ip>/` to open the UI on a phone
@@ -95,9 +107,18 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
 
   Done 2026-12-05: `MODULE_SIG_ALL` (SHA-512) plus the lockdown LSM. Release images boot with `lockdown=integrity debugfs=off`; dev images boot without them. Verified on hardware: lockdown `[integrity]`, signed modules load, kvmd, OTG, Ethernet and the firewall all work. The signing key is generated in the VM's kernel build tree (`certs/signing_key.pem`) and never shipped. An ephemeral per-release key is still open, see §4.
 
-- [ ] **P1 Web terminal.** `kvmd-webterm` gives a shell in the browser. Decide whether it is on by default.
-- [ ] **P1 Docs:** 2FA (`kvmd-totp`), using your own TLS certificate, and changing passwords.
-- [ ] **P1 `SECURITY.md`:** how to report vulnerabilities, and what is in scope.
+- [x] **P1 Web terminal.** `kvmd-webterm` gives a shell in the browser. Decide whether it is on by default.
+
+  Decided 2026-12-06: on by default, as on PiKVM. `docs/securing.md` says how to turn it off.
+
+- [x] **P1 Docs:** 2FA (`kvmd-totp`), using your own TLS certificate, and changing passwords.
+
+  Done 2026-12-06: `docs/securing.md` (passwords, TOTP, SSH keys, own TLS certificate, what is reachable).
+
+- [x] **P1 `SECURITY.md`:** how to report vulnerabilities, and what is in scope.
+
+  Done 2026-12-06: reports through GitHub private vulnerability reporting. **To do on GitHub:** enable it (Settings → Code security → Private vulnerability reporting).
+
 - [ ] **P2 Review the build's supply chain.** Verify that every downloaded artifact is pinned by hash; see §4.
 - **Non-goal:** H616 secure boot (eFuse ROTPK). Burning the eFuses is irreversible, and anyone with physical access can swap the card anyway.
 
@@ -125,6 +146,7 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
   - **how to go back to vendor firmware:** keep the original card
 
   Done 2026-12-06: `docs/flashing.md`. Used for the fresh-flash test; the password-change steps worked as written. Update it for the bravoKVM rename and once the LCD shows the address.
+
 - [ ] **P1 Recovery guide:** serial console over USB-C, the U-Boot menu, `ums 0 mmc 0`, and FEL.
 
 ## 4. Reproducibility and version pinning
@@ -139,8 +161,14 @@ Arch Linux ARM and the PiKVM repo are rolling, and neither keeps an archive of o
 
   Done 2026-12-05: `rootfs/packages.lock` pins the tarball sha256 plus every package version and sha256. `build-rootfs.sh` installs exactly that set from `~/blikvm-work/pkgcache` and verifies the result; `--refresh` makes a new lock. Still open: publishing the package files and tarball with each release, since today they exist only in the VM's store.
 
-- [ ] **P1 Pin sources by commit and hash.** `versions.env` should pin commit hashes as well as tags for TF-A, U-Boot and Linux, plus the ALARM tarball sha256.
+- [x] **P1 Pin sources by commit and hash.** `versions.env` should pin commit hashes as well as tags for TF-A, U-Boot and Linux, plus the ALARM tarball sha256.
+
+  Done 2026-12-06: `TFA_COMMIT`, `UBOOT_COMMIT`, `LINUX_COMMIT` in `versions.env`; `fetch-sources.sh` refuses a tree at any other commit. The ALARM tarball's sha256 was already pinned in `packages.lock`.
+
 - [ ] **P1 Move off release candidates.** Use a Linux LTS (or stable) release and a U-Boot release once our patches apply.
+
+  Waiting (2026-12-06): Linux 7.4 is still at rc5 and 7.4 is the first release with our Ethernet, so there is nothing older to move to; it will likely be the 2026 LTS. U-Boot 2027.01 is due early January. Bump both when released, following `docs/update-runbook.md`.
+
 - [ ] **P2 Bit-for-bit reproducibility.** Set `SOURCE_DATE_EPOCH`, and fix the KBUILD user, host and timestamp. Decide how this fits with module signing: a published signing key, or reproducible except for the signatures.
 
 ## 5. Licensing and legal
@@ -194,7 +222,9 @@ Not legal advice: verify before release.
   - Kept as descriptive uses: the hostname `blikvm`, "BliKVM v4" for the board.
   - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), the USB drive name a target sees ("PiKVM Optical Drive", kvmd's `inquiry_string` setting), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
   - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
-- [ ] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
+- [x] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
+
+  Done 2026-12-06: `From:` and `Signed-off-by:` Hashem Amireh.
 
 ## 6. Maintenance
 
@@ -205,15 +235,18 @@ Not legal advice: verify before release.
 
   Users then update the way PiKVM users do: `rw; pacman -Syu; ro`. Re-flashing is then needed only for partition-layout changes.
 - [ ] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
-- [ ] **P1 Smoke test script, run over SSH:**
+- [x] **P1 Smoke test script, run over SSH:**
   - all services active, with no restarts
   - `/api/info` OK
   - streamer delivers frames
   - HID gadget present
   - MSD present
   - eth0 stable
+
+  Done 2026-12-06: `scripts/smoke-test.sh <host>`; also checks failed units, restarts, lockdown, firewall, clock, cpufreq, watchdog and throttling. Passes on the dev card.
+
 - [ ] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early.
-- [ ] **P1 Update runbook:**
+- [x] **P1 Update runbook:**
   - **kvmd:**
     - Diff PiKVM's platform configs (`v2-hdmiusb-rpi4.yaml`) and `linux-rpi-pikvm` patches since the last sync.
     - Port the changes, then run the smoke test.
@@ -224,6 +257,9 @@ Not legal advice: verify before release.
   - **Security:**
     - Watch Arch ARM and PiKVM advisories.
     - Ship a release with refreshed snapshots.
+
+  Done 2026-12-06: `docs/update-runbook.md`.
+
 - [ ] **P2 Upstream to shrink the patch stack:**
   - AC300 MDI-X and AFE findings, plus patch 0040 or a better fix, to the acx00 driver's author
   - the board DTS to mainline
@@ -232,11 +268,23 @@ Not legal advice: verify before release.
 
 ## 7. Repository and docs cleanup
 
-- [ ] **P1 README:** split it into a user section (what it is, status, flash, first boot, update) and a developer section (build, dev loop).
-- [ ] **P1 `docs/ethernet.md`:** move the long history to an appendix, and keep the resolution and the open questions.
-- [ ] **P1 `hardware.md` and the DTS:** drop the "UNVERIFIED" markers as items are verified.
-- [ ] **P1 Remove dead files:**
+- [x] **P1 README:** split it into a user section (what it is, status, flash, first boot, update) and a developer section (build, dev loop).
+
+  Done 2026-12-06: "Using bravoKVM" and "For developers" sections.
+
+- [x] **P1 `docs/ethernet.md`:** move the long history to an appendix, and keep the resolution and the open questions.
+
+  Done 2026-12-06: history moved to an appendix.
+
+- [x] **P1 `hardware.md` and the DTS:** drop the "UNVERIFIED" markers as items are verified.
+
+  Done 2026-12-06: the pin table says what works; ATX stays unverified (P3).
+
+- [x] **P1 Remove dead files:**
   - `patches/linux/pending/libreelec-pwm/`
   - `0001` if we decide not to carry it
   - stale comments in the DTS ("Tried and failed"), which belong in the docs
+
+  Done 2026-12-06: `pending/libreelec-pwm/` removed (git history keeps it) and the DTS comment trimmed. Kept 0001: it is acked upstream and harmless, and drops out once it is merged.
+
 - [ ] **P2 Contributor docs:** `CONTRIBUTING.md`, plus a release checklist (release build with `build-image.sh`, source bundle, checksums, signatures).

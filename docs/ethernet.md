@@ -38,11 +38,15 @@ The results:
 - **Report upstream.** This is worth reporting to the AC300 driver author: is it an AC300 MDI-X erratum, board pair wiring, or a package-specific AFE value?
 - **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves both at values that work; reading its page 0 `0x13` and page 8 `0x18` would confirm.
 
+- **The hardware facts and the debugging history** are in the appendix below.
+
 ---
 
-## History
+## Appendix: how it was debugged
 
-## Hardware
+Kept for reference; the resolution above is what matters. Some earlier conclusions here were later overturned by the MDI/MDI-X finding.
+
+### Hardware
 
 - **MAC:** the RJ45 port is driven by the H616's **EMAC1**, a 10/100 RMII MAC.
 - **PHY:** EMAC1 is wired inside the package, over PA0–PA9, to a co-packaged X-Powers EPHY.
@@ -51,7 +55,7 @@ The results:
   - calibration code: 6
   - bit 9 = 0: no low-calibration tuning
 
-## Why the first boot had no Ethernet
+### Why the first boot had no Ethernet
 
 - **The vendor never initialises the EPHY in Linux.** Their U-Boot (Armbian 2021.10) powers it up and programs the EMAC1 syscon register. Their kernel then treats it as a plain `Generic PHY` at MDIO address 0, and the link comes up at 100 Mbps.
 - **Mainline U-Boot does neither.** So on our first boot the PHY was unpowered and reported no link modes, and the boot failed with:
@@ -61,7 +65,7 @@ The results:
   cannot attach to PHY (error: -EINVAL)
   ```
 
-## Fix: let Linux power the EPHY
+### Fix: let Linux power the EPHY
 
 Mainline v7.4 has the three pieces:
 
@@ -112,7 +116,7 @@ The direct bypass-clock provider reports the real rate.
 - For the test it is passed to stmmac as the optional `pclk`, which stmmac enables for the MAC's lifetime.
 - If it works, the proper fix is an optional second clock in the AC300 driver.
 
-## Fallbacks if it still does not link
+### Fallbacks if it still does not link
 
 - **Wi-Fi:** RTL8723DS, `rtw88_8723ds`. Set `WIFI_ESSID=` and `WIFI_PASSWD=` in `/boot/pikvm.txt` before first boot.
 - **USB Ethernet:** an adapter on a host port.

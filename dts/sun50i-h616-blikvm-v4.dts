@@ -16,6 +16,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/leds/common.h>
+#include <dt-bindings/thermal/thermal.h>
 
 / {
 	model = "BliKVM v4";
@@ -76,6 +77,23 @@
 };
 
 /*
+ * The H616 dtsi gives the CPU zone passive trips but no cooling map, so
+ * nothing slowed the CPU down when it got hot. Throttle all four cores from
+ * the 70 C trip, as the H6 dtsi does.
+ */
+&{/thermal-zones/cpu-thermal} {
+	cooling-maps {
+		map0 {
+			trip = <&cpu_target>;
+			cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+		};
+	};
+};
+
+/*
  * Ethernet: EMAC1 is wired inside the package to the co-packaged
  * X-Powers EPHY over RMII on PA0-PA9.
  *
@@ -86,11 +104,7 @@
  * The H616 PWM driver exports that bypass as clock <&pwm 5>: James
  * Hilliard's v12 series in patches/linux/0027-0030.
  *
- * Tried and failed (see docs/ethernet.md):
- *  - the CCU 25 MHz EPHY clock: the PHY stayed silent;
- *  - a pwm-clock on LibreELEC's PWM driver: the link flapped every ~1 s,
- *    consistent with the output being rounded to 25 MHz while the AC300
- *    was programmed for 24 MHz.
+ * Approaches that did not work are in docs/ethernet.md.
  */
 &sid {
 	ephy_configuration: ephy-configuration@2c {
@@ -285,11 +299,16 @@
 	status = "okay";
 };
 
+/*
+ * Bluetooth (RTL8723DS) on UART1. Disabled: a KVM has no use for it, and
+ * with it on, the driver loads and then fails for want of firmware. To use it,
+ * set "okay" and install rtl_bt/rtl8723ds_fw.bin (linux-firmware-realtek).
+ */
 &uart1 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&uart1_pins>, <&uart1_rts_cts_pins>;
 	uart-has-rtscts;
-	status = "okay";
+	status = "disabled";
 
 	bluetooth {
 		compatible = "realtek,rtl8723ds-bt";

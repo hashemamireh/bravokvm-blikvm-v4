@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stand-in for the Raspberry Pi's `vcgencmd get_throttled`, which kvmd's
+# health check runs every few seconds (kvmd.info.hw.vcgencmd_cmd in
+# /usr/lib/kvmd/main.yaml). Prints the same format, throttled=0x<flags>, from
+# the H616's own state:
+#   bit 1  frequency capped: cpufreq's limit is below the CPU's maximum
+#   bit 2  throttled: thermal cooling is slowing the CPU down right now
+# The H616 has no undervoltage sensor, so bit 0 stays clear. "Past" flags
+# (bits 16-18) are not tracked.
+flags=0
+f=/sys/devices/system/cpu/cpu0/cpufreq
+if [ -r "$f/scaling_max_freq" ] && [ "$(cat "$f/scaling_max_freq")" -lt "$(cat "$f/cpuinfo_max_freq")" ]; then
+	flags=$((flags | 2))
+fi
+for c in /sys/class/thermal/cooling_device*; do
+	case $(cat "$c/type" 2>/dev/null) in
+		cpufreq-*) [ "$(cat "$c/cur_state")" -gt 0 ] && flags=$((flags | 4)) ;;
+	esac
+done
+printf 'throttled=0x%x\n' "$flags"

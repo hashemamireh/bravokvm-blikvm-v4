@@ -7,12 +7,11 @@ Subject: [PATCH] pikvm: nbd: fine tuning
 * Set BLKROSET automatically with NBD_FLAG_READ_ONLY.
 * Added online/offline uevents for NBD_DO_IT.
 * Added sysfs "disconnect" pseudofile.
----
- drivers/block/nbd.c | 43 ++++++++++++++++++++++++++++++++++++++++++-
- 1 file changed, 42 insertions(+), 1 deletion(-)
 
+[bravoKVM: rebased onto v7.4-rc5; the sysfs disconnect attribute moved next to nbd_mq_ops.]
+---
 diff --git a/drivers/block/nbd.c b/drivers/block/nbd.c
-index 958bd115a341..7fceacb03cc0 100644
+index b2b27f90a..8bc6d8ede 100644
 --- a/drivers/block/nbd.c
 +++ b/drivers/block/nbd.c
 @@ -21,6 +21,7 @@
@@ -23,7 +22,7 @@ index 958bd115a341..7fceacb03cc0 100644
  #include <linux/bio.h>
  #include <linux/stat.h>
  #include <linux/errno.h>
-@@ -1482,8 +1483,10 @@ static int nbd_start_device_ioctl(struct nbd_device *nbd)
+@@ -1594,8 +1595,10 @@ static int nbd_start_device_ioctl(struct nbd_device *nbd)
  	if (max_part)
  		set_bit(GD_NEED_PART_SCAN, &nbd->disk->state);
  	mutex_unlock(&nbd->config_lock);
@@ -34,7 +33,7 @@ index 958bd115a341..7fceacb03cc0 100644
  	if (ret) {
  		sock_shutdown(nbd);
  		nbd_clear_que(nbd);
-@@ -1548,6 +1551,14 @@ static int __nbd_ioctl(struct block_device *bdev, struct nbd_device *nbd,
+@@ -1660,6 +1663,14 @@ static int __nbd_ioctl(struct block_device *bdev, struct nbd_device *nbd,
  
  	case NBD_SET_FLAGS:
  		config->flags = arg;
@@ -49,7 +48,7 @@ index 958bd115a341..7fceacb03cc0 100644
  		return 0;
  	case NBD_DO_IT:
  		return nbd_start_device_ioctl(nbd);
-@@ -1574,8 +1585,10 @@ static int nbd_ioctl(struct block_device *bdev, blk_mode_t mode,
+@@ -1686,8 +1697,10 @@ static int nbd_ioctl(struct block_device *bdev, blk_mode_t mode,
  	struct nbd_config *config = nbd->config;
  	int error = -EINVAL;
  
@@ -60,7 +59,7 @@ index 958bd115a341..7fceacb03cc0 100644
  
  	/* The block layer will pass back some non-nbd ioctls in case we have
  	 * special handling for them, but we don't so just return an error.
-@@ -1834,6 +1847,34 @@ static const struct blk_mq_ops nbd_mq_ops = {
+@@ -1946,6 +1959,34 @@ static const struct blk_mq_ops nbd_mq_ops = {
  	.timeout	= nbd_xmit_timeout,
  };
  
@@ -92,10 +91,10 @@ index 958bd115a341..7fceacb03cc0 100644
 +
 +ATTRIBUTE_GROUPS(dev);
 +
- static struct nbd_device *nbd_dev_add(int index, unsigned int refs)
+ static struct nbd_device *nbd_dev_add(int index, unsigned int refs,
+ 				       int nr_hw_queues)
  {
- 	struct queue_limits lim = {
-@@ -1912,7 +1953,7 @@ static struct nbd_device *nbd_dev_add(int index, unsigned int refs)
+@@ -2024,7 +2065,7 @@ static struct nbd_device *nbd_dev_add(int index, unsigned int refs,
  	disk->fops = &nbd_fops;
  	disk->private_data = nbd;
  	sprintf(disk->disk_name, "nbd%d", index);
@@ -104,6 +103,3 @@ index 958bd115a341..7fceacb03cc0 100644
  	if (err)
  		goto out_free_work;
  
--- 
-2.55.0
-
