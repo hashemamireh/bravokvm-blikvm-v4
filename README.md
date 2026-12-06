@@ -98,3 +98,20 @@ scripts/check-dts.sh /path/to/linux
 ```
 
 The one expected warning, `/soc: node has a reg or ranges property, but no unit name`, comes from the upstream `sun50i-h616.dtsi`.
+
+## Licence
+
+This repository's own work (build scripts, rootfs overlay, documentation) is licensed under the **GNU Affero General Public License v3.0 or later**; see `LICENSE`.
+
+Exceptions:
+
+| Path | Licence | Why |
+| --- | --- | --- |
+| `dts/` | GPL-2.0-or-later | Linux device tree |
+| `patches/linux/` | GPL-2.0 | Patches to the Linux kernel; third-party patches keep their authors' terms |
+| `configs/linux/` | GPL-2.0 | Linux kernel config |
+| `configs/u-boot/` | GPL-2.0-or-later | U-Boot config |
+| `reference/vendor-v3.1.0/` | GPL-2.0 | Decompiled from BliCube's Linux and U-Boot device trees |
+| `rootfs/overlay/usr/lib/kvmd/main.yaml` | GPL-3.0-or-later | Derived from PiKVM's kvmd platform configs |
+
+The firmware image bundles many separately licensed programs (Linux, U-Boot, TF-A, PiKVM's kvmd, Arch Linux ARM packages); each keeps its own licence.
