@@ -99,7 +99,7 @@ cp -a "$recipe/." "$stage/"
 rm -rf "$stage/src" "$stage/pkg" "$stage/.blikvm-recipe"
 manifest=$stage/SOURCES.txt
 {
-	echo "Complete source of $base $ver, as built for blikvm-v4-open."
+	echo "Complete source of $base $ver, as built for bravokvm-blikvm-v4."
 	echo "PKGBUILD and the files beside it are the build recipe. Version-control"
 	echo "sources are plain trees of the revision below, without history; to"
 	echo "rebuild with makepkg, point each source entry at its directory."

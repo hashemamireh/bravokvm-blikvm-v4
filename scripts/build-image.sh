@@ -1,8 +1,8 @@
 #!/bin/bash
 # Assemble the microSD image from the built rootfs and U-Boot.
 #
-#   build-image.sh         release image -> out/blikvm-v4-open.img.xz
-#   build-image.sh --dev   dev image     -> out/blikvm-v4-open-dev.img.xz
+#   build-image.sh         release image -> out/bravokvm-blikvm-v4.img.xz
+#   build-image.sh --dev   dev image     -> out/bravokvm-blikvm-v4-dev.img.xz
 #
 # Release (the default): exactly the rootfs. PiKVM's default credentials,
 # kernel lockdown, one boot entry. After assembly the image is mounted and
@@ -38,7 +38,7 @@ for a in "$@"; do
 	esac
 done
 ROOT=$WORK/rootfs
-NAME=blikvm-v4-open; [ $PROFILE = dev ] && NAME=blikvm-v4-open-dev
+NAME=bravokvm-blikvm-v4; [ $PROFILE = dev ] && NAME=bravokvm-blikvm-v4-dev
 IMG=$OUT/$NAME.img
 MNT=$WORK/mnt
 [ -d "$ROOT/usr/lib/kvmd" ] || { echo "run build-rootfs.sh first"; exit 1; }
@@ -107,8 +107,8 @@ if [ $PROFILE = dev ]; then
 	fi
 fi
 
-printf 'profile=%s\ncommit=%s\nbuilt=%s\n' "$PROFILE" "$COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$MNT/etc/blikvm-build"
-cat "$MNT/etc/blikvm-build"
+printf 'profile=%s\ncommit=%s\nbuilt=%s\n' "$PROFILE" "$COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$MNT/etc/bravokvm-build"
+cat "$MNT/etc/bravokvm-build"
 
 mount "${LOOP}p2" "$MNT/var/lib/kvmd/pst"
 mount "${LOOP}p4" "$MNT/var/lib/kvmd/msd"
@@ -137,7 +137,7 @@ if [ $PROFILE = release ]; then
 	ls "$MNT"/etc/kvmd/nginx/ssl/* >/dev/null 2>&1 && fail "TLS keys baked into the image"
 	[ -s "$MNT/etc/machine-id" ] && fail "machine-id set"
 	grep -q '^PermitRootLogin yes' "$MNT/etc/ssh/sshd_config" || fail "sshd does not match PiKVM (PermitRootLogin yes)"
-	grep -q '^profile=release$' "$MNT/etc/blikvm-build" || fail "build label is not release"
+	grep -q '^profile=release$' "$MNT/etc/bravokvm-build" || fail "build label is not release"
 	if [ -n "$bad" ]; then
 		umount -R "$MNT"; losetup -d "$LOOP"; trap - EXIT; rm -f "$IMG"
 		echo "release check failed: image deleted"; exit 1

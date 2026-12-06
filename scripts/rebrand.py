@@ -9,7 +9,8 @@ be run on a live board (as root, between `rw` and `ro`) to try changes.
 PiKVM is a registered trademark, and we ship PiKVM's kvmd on hardware PiKVM
 does not make, so the device presents itself as bravoKVM. What changes:
   - web UI: logo, icons, page titles, the device's name in messages, and the
-    credits line, which becomes "bravoKVM | Powered by PiKVM's kvmd"
+    credits line, which becomes "bravoKVM | a port of PiKVM's kvmd for the
+    BliKVM v4"
   - `rw` / `ro` banners, the self-signed TLS certificate's subject, and the
     name the device announces over mDNS
 What stays, on purpose:
@@ -32,13 +33,13 @@ import sys
 ROOT = sys.argv[1]
 ASSETS = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "branding", "web")
 NAME = "bravoKVM"
-URL = "https://github.com/hashemamireh/blikvm-v4-open"
+URL = "https://github.com/hashemamireh/bravokvm-blikvm-v4"
 WEB = os.path.join(ROOT, "usr/share/kvmd/web")
 NOTICE = "Modified by bravoKVM: PiKVM branding replaced; see scripts/rebrand.py in " + URL
 
 # Lines mentioning PiKVM that are about the PiKVM project, not this device.
 KEEP = re.compile(r"PiKVM Project|PiKVM project|PiKVM Switch|PiKVM daemon|PiKVM is created|DIY PiKVM"
-                  r"|keep PiKVM open|Shortcuts Composer|Reverse proxy over PiKVM|Powered by|PiKVM branding")
+                  r"|keep PiKVM open|Shortcuts Composer|Reverse proxy over PiKVM|a port of|Powered by|PiKVM branding")
 
 changed = []
 
@@ -77,9 +78,13 @@ def web_page(rel):
         new = device_name(text)
         # Logo links and the credits line.
         new = new.replace('<a href="https://pikvm.org" target="_blank"><img', f'<a href="{URL}" target="_blank"><img')
-        new = new.replace('<a target="_blank" href="https://pikvm.org">PiKVM Project</a>',
-                          f'<a target="_blank" href="{URL}">{NAME}</a>&nbsp; | &nbsp;Powered by '
-                          '<a target="_blank" href="https://pikvm.org">PiKVM</a>\'s kvmd')
+        credit = (f'<a target="_blank" href="{URL}">{NAME}</a>&nbsp; | &nbsp;a port of '
+                  '<a target="_blank" href="https://pikvm.org">PiKVM</a>\'s kvmd for the BliKVM v4')
+        new = new.replace('<a target="_blank" href="https://pikvm.org">PiKVM Project</a>', credit)
+        # The first version's wording, on boards rebranded before the change.
+        new = re.sub(r'<a target="_blank" href="[^"]*">bravoKVM</a>&nbsp; \| &nbsp;Powered by '
+                     r'<a target="_blank" href="https://pikvm.org">PiKVM</a>\'s kvmd', lambda m: credit, new)
+        new = new.replace("https://github.com/hashemamireh/blikvm-v4-open", URL)
         return notice(new, rel) if new != text else text
     edit(rel, fn)
 

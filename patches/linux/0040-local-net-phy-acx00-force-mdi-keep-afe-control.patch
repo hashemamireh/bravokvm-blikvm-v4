@@ -1,4 +1,4 @@
-From: blikvm-v4-open
+From: bravoKVM contributors
 Subject: [PATCH] net: phy: acx00: add x-powers,force-mdi and x-powers,keep-afe-control
 
 On the BliKVM v4 (MangoPi MCore, H616 + AC300, SID EPHY config 0x0506)

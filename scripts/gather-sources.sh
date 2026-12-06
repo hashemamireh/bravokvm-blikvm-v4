@@ -40,7 +40,7 @@ GIT="git -c safe.directory=* -c advice.detachedHead=false"
 log "firmware sources"
 COMMIT=$($GIT -C "$REPO" rev-parse --short=12 HEAD)
 $GIT -C "$REPO" diff --quiet HEAD || echo "WARNING: uncommitted changes in the repo are not in the archive"
-$GIT -C "$REPO" archive --prefix="blikvm-v4-open-$COMMIT/" HEAD | xz -T0 > "$DEST/firmware/blikvm-v4-open-$COMMIT.tar.xz"
+$GIT -C "$REPO" archive --prefix="bravokvm-blikvm-v4-$COMMIT/" HEAD | xz -T0 > "$DEST/firmware/bravokvm-blikvm-v4-$COMMIT.tar.xz"
 fw_archive() {   # name dir ref: tarball of a pinned tree, submodules included
 	local name=$1 dir=$2 ref=$3 f="$DEST/firmware/$1-$3.tar.xz"
 	[ -f "$f" ] && { echo "have $(basename "$f")"; return; }
@@ -58,12 +58,12 @@ fw_archive tf-a "$SRC/tfa" "$TFA_REF"
 cp "$OUT/linux.config" "$DEST/firmware/linux-$LINUX_REF.config" 2>/dev/null || true
 [ -f "$WORK/build/u-boot/.config" ] && cp "$WORK/build/u-boot/.config" "$DEST/firmware/u-boot-$UBOOT_REF.config" || true
 cat > "$DEST/firmware/README" <<EOF
-Firmware built by blikvm-v4-open $COMMIT:
+Firmware built by bravokvm-blikvm-v4 $COMMIT:
 - linux-$LINUX_REF: Linux, plus patches/linux/*.patch and the board DTS from the
-  blikvm-v4-open archive; built config in linux-$LINUX_REF.config
+  bravokvm-blikvm-v4 archive; built config in linux-$LINUX_REF.config
 - u-boot-$UBOOT_REF: U-Boot, configs/u-boot/blikvm_v4_defconfig
 - tf-a-$TFA_REF: Trusted Firmware-A (BSD-3-Clause), PLAT=sun50i_h616
-Build instructions: README.md in the blikvm-v4-open archive.
+Build instructions: README.md in the bravokvm-blikvm-v4 archive.
 EOF
 
 log "package recipes"

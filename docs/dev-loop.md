@@ -7,7 +7,7 @@ The goal: change the kernel or the device tree and test it on the board without 
 | Piece | What it does |
 | --- | --- |
 | Wi-Fi + SSH | `local/pikvm.txt` (gitignored) is appended to `/boot/pikvm.txt` by `build-image.sh --dev` (never in release images). `kvmd-bootconfig` configures Wi-Fi from it on first boot, then deletes it. `ENABLE_AVAHI=1` makes the board reachable as `blikvm.local`. |
-| Dev image | `build-image.sh --dev` builds `blikvm-v4-open-dev.img.xz`: the release rootfs plus `rootfs/dev-overlay/` (test boot slot without lockdown, key-only SSH), random passwords from `out/credentials.txt` and the files below. The dev loop needs a card written from a dev image. |
+| Dev image | `build-image.sh --dev` builds `bravokvm-blikvm-v4-dev.img.xz`: the release rootfs plus `rootfs/dev-overlay/` (test boot slot without lockdown, key-only SSH), random passwords from `out/credentials.txt` and the files below. The dev loop needs a card written from a dev image. |
 | Dev SSH key | `~/.ssh/blikvm-dev` is a dedicated key for this board only. Its public key is in `local/authorized_keys` (gitignored), which `build-image.sh --dev` installs for root. |
 | Test boot slot | `extlinux.conf` has `blikvm` (known-good: `/Image`, `/sun50i-h616-blikvm-v4.dtb`) and `test` (`/test/…`) entries. The U-Boot menu waits 3 s. `panic=10` reboots a panicking kernel back into the menu. |
 | `scripts/dev-deploy.sh` | Copies the VM's latest `Image` + DTB (and modules with `--modules`) to `/boot/test/`, makes `test` the default and reboots. `--good` switches back; `--promote` makes the test slot the known-good one. |

@@ -19,7 +19,7 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   First run 2026-12-05 (release image from 7257f0b-dirty, Ethernet only):
   - **Found and fixed:** the board waited forever at U-Boot's "Enter choice:". The release `extlinux.conf` had a `menu title` line, which turns on the prompt, and `timeout 0` then waits for a key. The line is gone, and the release check now rejects that combination. The image needs a rebuild.
   - **Passed from outside:** web UI (HTTP redirects to HTTPS, login page 200); a new SSH host key (differs from the dev card's); password SSH login offered, as on PiKVM; ports 22/80/443 open, others closed; nothing announced over mDNS.
-  - **Passed on the board:** `/etc/blikvm-build` says release; lockdown `[integrity]`; debugfs absent; PIMSD grown to 25.2 GB on a 32 GB card; `pikvm.txt` consumed and deleted; kvmd, nginx, kvmd-otg, nftables and sshd active, no failed units; changing both passwords as in `docs/flashing.md` step 6 worked.
+  - **Passed on the board:** `/etc/bravokvm-build` says release; lockdown `[integrity]`; debugfs absent; PIMSD grown to 25.2 GB on a 32 GB card; `pikvm.txt` consumed and deleted; kvmd, nginx, kvmd-otg, nftables and sshd active, no failed units; changing both passwords as in `docs/flashing.md` step 6 worked.
   - **Not covered yet:** Wi-Fi from `pikvm.txt` (this run used Ethernet only), and the fixed image booting unattended.
   - **Clock:** the TLS certificate's validity starts 2026-11-10, so the clock was not set yet when first boot ran (it was correct later, after network time). Harmless, but see the RTC item.
 - [ ] **P3 ATX buttons** (deprioritised 2026-12-05: no ATX PC to test with, and the bench test below was judged not worth the effort for now; ATX stays configured but untested). Test power (PH4) and reset (PI16) against a real PC. Find the power LED (PH10) and HDD LED (PH9) polarity, then set `*_led_inverted` if needed.
@@ -158,7 +158,7 @@ Not legal advice: verify before release.
   - `rootfs/overlay/usr/lib/kvmd/main.yaml`: derived from PiKVM's GPL-3.0 config. It stays GPL-3.0-or-later, which combines with AGPL-3.0 (section 13 of each).
   - `configs/u-boot/*`: GPL-2.0-or-later, like U-Boot. `configs/linux/*`: GPL-2.0, like the kernel.
 
-  Done 2026-12-05: `REUSE.toml` and `LICENSES/`; `reuse lint` passes (REUSE 3.3). The copyright holder is written as "blikvm-v4-open contributors"; change it if the project is renamed.
+  Done 2026-12-05: `REUSE.toml` and `LICENSES/`; `reuse lint` passes (REUSE 3.3). The copyright holder is written as "bravoKVM contributors" (renamed from "blikvm-v4-open contributors" 2026-12-06).
 
 - [ ] **P0 GPL source obligations for the images we publish.** Distributing the `.img` means distributing GPL and LGPL binaries: kernel, U-Boot, kvmd, GNU userland and others. We must provide the matching source ourselves; pointing at Arch is not enough. That means a source bundle published next to each release:
   - every source package for the pinned package versions
@@ -189,9 +189,9 @@ Not legal advice: verify before release.
   - **Decided 2026-12-05:** we will not ask PiKVM. BliKVM in names is acceptable (unregistered, and a port helps their hardware). **Name chosen 2026-12-06: bravoKVM**, repo `bravokvm-blikvm-v4`; a web search found no existing project or product of that name. Logo chosen 2026-12-06: **Morse B** (a monitor showing `-...`), in `branding/`.
 
   Done 2026-12-06: `scripts/rebrand.py`, run by `build-rootfs.sh`, replaces the web UI's logo, icons, titles and device-name messages, the credits line ("bravoKVM | Powered by PiKVM's kvmd"), the `rw`/`ro` banners, the TLS certificate subject and the mDNS name and description. It marks each changed file (GPL-3.0 §5a). `main.yaml` sets the USB names ("bravoKVM Composite Device", "bravoKVM Optical Drive"). Tried on the dev card. Kept on purpose: docs.pikvm.org links, PiKVM's credits and donation text, PiKVM Switch, `_pikvm._tcp`. Still to do:
-  - rename the GitHub repo to `bravokvm-blikvm-v4`, then update the URL in `scripts/rebrand.py`
-  - rename the image files, the copyright holder in `REUSE.toml`, and the README and docs (title, logo, "not affiliated with or endorsed by" notice)
-  - the hostname (`blikvm`) and the `Port of PiKVM OS` wording are fine as descriptive uses
+  - Done 2026-12-06: renamed to `bravokvm-blikvm-v4` (folder, image files `bravokvm-blikvm-v4[-dev].img.xz`, `/etc/bravokvm-build`, copyright holder "bravoKVM contributors"); README has the logo, the tagline and a Trademarks section ("not affiliated with or endorsed by"); the web UI credit reads "bravoKVM | a port of PiKVM's kvmd for the BliKVM v4". Published as a new repo, github.com/hashemamireh/bravokvm-blikvm-v4, which `scripts/rebrand.py` links to.
+  - **Still to decide:** what happens to the old `blikvm-v4-open` repo (archive it, or delete it).
+  - Kept as descriptive uses: the hostname `blikvm`, "BliKVM v4" for the board.
   - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), the USB drive name a target sees ("PiKVM Optical Drive", kvmd's `inquiry_string` setting), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
   - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
 - [ ] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.

@@ -1,23 +1,31 @@
-# blikvm-v4-open
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/bravokvm-logo-color-dark.svg">
+    <img src="branding/bravokvm-logo-color.svg" alt="bravoKVM" height="60">
+  </picture>
+</p>
 
-Open-source firmware for the **BliKVM v4** (MangoPi MCore, Allwinner H616).
+# bravoKVM
 
-BliCube stopped publishing source for BliKVM 3.x in October 2026. This project replaces the vendor firmware with one built entirely from public source:
+**A port of PiKVM's kvmd for the BliKVM v4** (MangoPi MCore, Allwinner H616): open firmware for the BliKVM v4, built from public source.
+
+BliCube stopped publishing source for BliKVM 3.x in October 2026. bravoKVM replaces the vendor firmware with:
 
 - mainline U-Boot
 - mainline Linux
-- PiKVM's kvmd
+- PiKVM's kvmd, the software behind PiKVM, with its web UI, so [PiKVM's documentation](https://docs.pikvm.org) applies
 
-**Status:** M3 in progress (2026-12-05).
+bravoKVM is not affiliated with or endorsed by PiKVM or BliCube; see [Trademarks](#trademarks).
 
 - **Working on hardware:**
-  - mainline U-Boot and Linux 7.4-rc5
-  - kvmd, nginx, webterm and kvmd-otg (USB keyboard/mouse devices present)
-  - HDMI capture device link
-  - Wi-Fi
-  - **Ethernet**, 100 Mbps, stable; see `docs/ethernet.md`
-- **Not yet tested:** ATX pins, mass storage with real ISOs, and the web UI end to end.
-- **SD image:** the 2026-12-05 build includes the Ethernet fix. It was checked file by file, but not yet booted from a freshly written card.
+  - mainline U-Boot and Linux 7.4-rc5, with kernel lockdown and signed modules
+  - the web UI end to end: HDMI video (MJPEG), USB keyboard and mouse
+  - mass storage: ISOs from the web UI, as CD/DVD (a 6.5 GB Ubuntu ISO booted a PC)
+  - Ethernet (100 Mbps; see `docs/ethernet.md`) and Wi-Fi
+  - first boot from a freshly written card: keys, certificates, `pikvm.txt`, storage growing to fill the card
+- **Not working or not tested yet:** the front-panel LCD, ATX power control (wired up but untested), H.264 video, HDMI audio.
+
+To install, see `docs/flashing.md`.
 
 ## Layout
 
@@ -37,6 +45,7 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. This project r
 | `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
 | `local/` | Gitignored per-developer settings for dev images: `local/pikvm.txt` (e.g. Wi-Fi credentials), `local/authorized_keys` (SSH public keys) |
 | `scripts/gather-sources.sh` | Collects the complete corresponding source (GPL) for a published image |
+| `branding/`, `scripts/rebrand.py` | bravoKVM's logo and icons, and the build step that puts them in place of PiKVM's branding (see `branding/README.md`) |
 | `docs/flashing.md` | Writing the card, `pikvm.txt` settings, first boot, default passwords, going back to vendor firmware |
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
@@ -67,8 +76,8 @@ Then the root filesystem and the SD card image. These steps need `gnupg`, `libar
 
 ```sh
 limactl shell builder -- bash "$PWD/scripts/build-rootfs.sh"        # Arch Linux ARM + PiKVM kvmd + v4 overlay
-limactl shell builder -- bash "$PWD/scripts/build-image.sh"         # release -> blikvm-v4-open.img.xz
-limactl shell builder -- bash "$PWD/scripts/build-image.sh" --dev   # dev     -> blikvm-v4-open-dev.img.xz
+limactl shell builder -- bash "$PWD/scripts/build-image.sh"         # release -> bravokvm-blikvm-v4.img.xz
+limactl shell builder -- bash "$PWD/scripts/build-image.sh" --dev   # dev     -> bravokvm-blikvm-v4-dev.img.xz
 ```
 
 What `build-rootfs.sh` does:
@@ -77,6 +86,7 @@ What `build-rootfs.sh` does:
 - **Uses PiKVM's repo.** The image keeps PiKVM's package repo (`rpi4-aarch64`, signing key pinned), so `pacman -Syu` works on the device.
 - **Installs our parts:** the v4 platform files from `rootfs/overlay/`, our kernel and our modules.
 - **Sets PiKVM's default credentials,** as PiKVM OS does: root `root`, web UI `admin`/`admin`, root SSH login with a password. Override with `ROOT_PASSWD=`, `WEBUI_ADMIN_PASSWD=` and `IPMI_ADMIN_PASSWD=`. The tarball's `alarm` user is removed.
+- **Rebrands** the device as bravoKVM (`scripts/rebrand.py`): the web UI's logo, icons and titles, USB device names, and a credit line, "a port of PiKVM's kvmd for the BliKVM v4". Links to PiKVM's documentation stay.
 - **Hardening:** a firewall that only lets in kvmd's ports, no LLMNR or mDNS from the resolver, and only the RTL8723DS firmware from `linux-firmware-realtek`.
 
 What `build-image.sh` adds:
@@ -84,7 +94,7 @@ What `build-image.sh` adds:
 - **Release (default):** nothing beyond the rootfs. The kernel boots with `lockdown=integrity debugfs=off`. The finished image is mounted and checked, and the build fails if any dev piece is found: SSH keys, Wi-Fi settings, the test boot slot, baked-in host keys.
 - **Dev (`--dev`):** `rootfs/dev-overlay/`, the SSH keys in `local/authorized_keys` (or `AUTHORIZED_KEYS=`), random passwords kept in `~/blikvm-work/out/credentials.txt` in the VM, and `local/pikvm.txt`. Never publish a dev image.
 
-Both write `/etc/blikvm-build` (profile and git commit) into the image.
+Both write `/etc/bravokvm-build` (profile and git commit) into the image.
 
 On first boot, PiKVM's `kvmd-bootconfig` does three things, as on PiKVM:
 
@@ -131,3 +141,9 @@ Exceptions:
 The firmware image bundles many separately licensed programs (Linux, U-Boot, TF-A, PiKVM's kvmd, Arch Linux ARM packages); each keeps its own licence. `scripts/gather-sources.sh` collects their complete source for publication next to an image: every package's build recipe, its upstream tarballs and patches, and git or Mercurial sources as trees at the exact pinned revision (without history; `SOURCES.txt` in each package names the revision).
 
 Per-file licensing is recorded in `REUSE.toml` (licence texts in `LICENSES/`); `reuse lint` checks it.
+
+## Trademarks
+
+bravoKVM is an independent project. It is not affiliated with, endorsed by or sponsored by PiKVM LTD or BliCube.
+
+PiKVM® is a registered trademark of PiKVM LTD. BliKVM and BliCube are names and marks of BliCube. They are used here only to say what bravoKVM is built on and which hardware it runs on.

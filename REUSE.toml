@@ -7,14 +7,14 @@ version = 1
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-FileCopyrightText = "bravoKVM contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Board device tree (MIT available on request).
 [[annotations]]
 path = "dts/**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-FileCopyrightText = "bravoKVM contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Kernel patches, ours and third-party: part of Linux. Each patch's From:
@@ -29,20 +29,20 @@ SPDX-License-Identifier = "GPL-2.0-only"
 [[annotations]]
 path = "patches/linux/README.md"
 precedence = "override"
-SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-FileCopyrightText = "bravoKVM contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Kernel and U-Boot configuration.
 [[annotations]]
 path = "configs/linux/**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-FileCopyrightText = "bravoKVM contributors"
 SPDX-License-Identifier = "GPL-2.0-only"
 
 [[annotations]]
 path = "configs/u-boot/**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-FileCopyrightText = "bravoKVM contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Device trees decompiled from BliCube's v3.1.0 firmware (Linux and U-Boot).
@@ -56,5 +56,5 @@ SPDX-License-Identifier = "GPL-2.0-only"
 [[annotations]]
 path = "rootfs/overlay/usr/lib/kvmd/main.yaml"
 precedence = "aggregate"
-SPDX-FileCopyrightText = ["Maxim Devaev and the PiKVM contributors", "blikvm-v4-open contributors"]
+SPDX-FileCopyrightText = ["Maxim Devaev and the PiKVM contributors", "bravoKVM contributors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -3,7 +3,7 @@ From: Maxim Devaev <mdevaev@gmail.com>
 Date: Sat, 1 Nov 2025 16:16:19 +0200
 Subject: [PATCH 1102/1103] pikvm: msd: dvd support
 
-[blikvm-v4-open: rebased onto v7.4-rc5, where storage_common.h defines the
+[bravokvm-blikvm-v4: rebased onto v7.4-rc5, where storage_common.h defines the
  sense codes with usb_sense_kc(); the MMC profile defines moved below them.]
 ---
 diff --git a/drivers/usb/gadget/function/f_mass_storage.c b/drivers/usb/gadget/function/f_mass_storage.c

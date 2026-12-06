@@ -1,6 +1,6 @@
 # Flashing and first boot
 
-How to put blikvm-v4-open on a BliKVM v4, set it up, and go back to
+How to put bravoKVM on a BliKVM v4, set it up, and go back to
 BliCube's firmware. The board boots only from its microSD card (the eMMC is
 unused), so the firmware is whatever card is in the slot.
 
@@ -17,15 +17,15 @@ credentials and `pikvm.txt` settings. The differences are listed at the end.
 
 ## 1. Check the download
 
-Download `blikvm-v4-open.img.xz` and `blikvm-v4-open.img.xz.sha256` from the
+Download `bravokvm-blikvm-v4.img.xz` and `bravokvm-blikvm-v4.img.xz.sha256` from the
 release into one folder, then:
 
 ```bash
-shasum -a 256 -c blikvm-v4-open.img.xz.sha256    # macOS
-sha256sum -c blikvm-v4-open.img.xz.sha256        # Linux
+shasum -a 256 -c bravokvm-blikvm-v4.img.xz.sha256    # macOS
+sha256sum -c bravokvm-blikvm-v4.img.xz.sha256        # Linux
 ```
 
-It must print `blikvm-v4-open.img.xz: OK`.
+It must print `bravokvm-blikvm-v4.img.xz: OK`.
 
 Use the image without `-dev` in its name. A `-dev` image is for development
 only: it holds a developer's SSH key and settings.
@@ -50,13 +50,13 @@ diskutil unmountDisk /dev/diskN
 ```
 
 ```bash
-xz -dc blikvm-v4-open.img.xz | sudo dd of=/dev/rdiskN bs=4m
+xz -dc bravokvm-blikvm-v4.img.xz | sudo dd of=/dev/rdiskN bs=4m
 ```
 
 **From a terminal, Linux:** find the card with `lsblk`, then:
 
 ```bash
-xz -dc blikvm-v4-open.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+xz -dc bravokvm-blikvm-v4.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
 ## 3. Settings in `pikvm.txt` (optional)
@@ -160,7 +160,7 @@ restart it with `systemctl restart kvmd-ipmi`.
 ## Going back to BliCube's firmware
 
 Power off, swap in the original BliCube card, power on. Nothing else on the
-board is changed by blikvm-v4-open.
+board is changed by bravoKVM.
 
 If you no longer have that card, write BliCube's image for the v4 to a card
 the same way as in step 2.
