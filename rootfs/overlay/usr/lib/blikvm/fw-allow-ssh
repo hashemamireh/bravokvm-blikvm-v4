@@ -1,0 +1,8 @@
+#!/bin/sh
+# Let sshd's configured port(s) through the firewall. kvmd-bootconfig can
+# change the port (SSH_PORT= in /boot/pikvm.txt), so read it from sshd's config.
+ports=$(awk 'tolower($1) == "port" { print $2 }' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null)
+for p in ${ports:-22}; do
+	nft add element inet filter tcp_allowed "{ $p }" 2>/dev/null
+done
+exit 0

@@ -1,5 +1,22 @@
 #!/bin/bash
 # Assemble the microSD image from the built rootfs and U-Boot.
+#
+#   build-image.sh         release image -> out/blikvm-v4-open.img.xz
+#   build-image.sh --dev   dev image     -> out/blikvm-v4-open-dev.img.xz
+#
+# Release (the default): exactly the rootfs. PiKVM's default credentials,
+# kernel lockdown, one boot entry. After assembly the image is mounted and
+# checked; the build fails if any dev piece is found.
+#
+# Dev: the rootfs plus, in the image copy only (the shared rootfs never holds
+# secrets):
+#   - rootfs/dev-overlay/: test boot slot without lockdown, key-only SSH, mii-dump
+#   - SSH key(s) from AUTHORIZED_KEYS, default local/authorized_keys
+#   - random root and web-admin passwords, kept in out/credentials.txt and
+#     reused by later dev builds
+#   - local/pikvm.txt appended to /boot/pikvm.txt (e.g. Wi-Fi credentials)
+# Never publish a dev image.
+#
 # Layout (MBR, PiKVM-compatible labels):
 #   8 KiB      U-Boot SPL + U-Boot + BL31 (raw, before the first partition)
 #   MBR disk ID 0xb1c4b004: the kernel finds root by PARTUUID=b1c4b004-03
@@ -9,16 +26,28 @@
 #   p4  ext4   PIMSD   rest     /var/lib/kvmd/msd (grown to the card on first boot)
 set -euo pipefail
 if [ "$(id -u)" != 0 ]; then
-	exec sudo WORK="${WORK:-$HOME/blikvm-work}" OWNER="$(id -u):$(id -g)" bash "$0" "$@"
+	exec sudo WORK="${WORK:-$HOME/blikvm-work}" OWNER="$(id -u):$(id -g)" \
+		AUTHORIZED_KEYS="${AUTHORIZED_KEYS:-}" bash "$0" "$@"
 fi
 . "$(dirname "$0")/common.sh"
+PROFILE=release
+for a in "$@"; do
+	case $a in
+		--dev) PROFILE=dev ;;
+		*) echo "unknown option $a" >&2; exit 2 ;;
+	esac
+done
 ROOT=$WORK/rootfs
-IMG=$OUT/blikvm-v4-open.img
+NAME=blikvm-v4-open; [ $PROFILE = dev ] && NAME=blikvm-v4-open-dev
+IMG=$OUT/$NAME.img
 MNT=$WORK/mnt
 [ -d "$ROOT/usr/lib/kvmd" ] || { echo "run build-rootfs.sh first"; exit 1; }
+GIT="git -c safe.directory=* -C $REPO"
+COMMIT=$($GIT rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
+$GIT diff --quiet HEAD 2>/dev/null || COMMIT="$COMMIT-dirty"
 
-log "creating $IMG"
-rm -f "$IMG"; truncate -s 4868MiB "$IMG"   # 256 MiB MSD; grown to the card on first boot
+log "creating $IMG ($PROFILE)"
+rm -f "$IMG" "$IMG.xz" "$IMG.xz.sha256"; truncate -s 4868MiB "$IMG"   # 256 MiB MSD; grown on first boot
 sfdisk --quiet "$IMG" <<'PT'
 label: dos
 label-id: 0xb1c4b004
@@ -45,18 +74,72 @@ rsync -aHAX --numeric-ids --exclude='/boot/*' "$ROOT/" "$MNT/"
 mount "${LOOP}p1" "$MNT/boot"
 cp -r "$ROOT/boot/." "$MNT/boot/"
 cp "$REPO/rootfs/overlay/boot/extlinux/extlinux.conf" "$MNT/boot/extlinux/"   # always the repo's current one
-# Optional local first-boot settings (gitignored): local/pikvm.txt is appended
-# to /boot/pikvm.txt, which kvmd-bootconfig applies on first boot and deletes.
-if [ -f "$REPO/local/pikvm.txt" ]; then
-	{ echo; cat "$REPO/local/pikvm.txt"; } >> "$MNT/boot/pikvm.txt"
-	echo "appended local/pikvm.txt ($(grep -cE '^[A-Z_0-9]+=' "$REPO/local/pikvm.txt") settings)"
+
+if [ $PROFILE = dev ]; then
+	log "dev pieces"
+	rsync -r -l --perms --times --no-owner --no-group --exclude='/boot/' "$REPO/rootfs/dev-overlay/" "$MNT/"
+	cp -r "$REPO/rootfs/dev-overlay/boot/." "$MNT/boot/"
+	KEYS=${AUTHORIZED_KEYS:-$REPO/local/authorized_keys}
+	if [ -s "$KEYS" ]; then
+		install -d -m700 "$MNT/root/.ssh"
+		install -m600 "$KEYS" "$MNT/root/.ssh/authorized_keys"
+		echo "SSH key(s) from $KEYS"
+	else
+		echo "WARNING: no SSH key ($KEYS): SSH login is impossible on this dev image"
+	fi
+	CRED=$OUT/credentials.txt
+	if [ ! -s "$CRED" ]; then
+		umask 077
+		printf 'root (serial console): %s\nweb UI admin: %s\n' \
+			"$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" \
+			"$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" > "$CRED"
+		umask 022
+		echo "new random passwords in $CRED"
+	fi
+	echo "root:$(sed -n 's/^root (serial console): //p' "$CRED")" | chroot "$MNT" chpasswd
+	sed -n 's/^web UI admin: //p' "$CRED" | chroot "$MNT" kvmd-htpasswd set --read-stdin admin >/dev/null
+	sed -i "\$d" "$MNT/etc/kvmd/ipmipasswd"
+	echo "admin:$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" >> "$MNT/etc/kvmd/ipmipasswd"
+	echo "passwords from $CRED"
+	if [ -f "$REPO/local/pikvm.txt" ]; then
+		{ echo; cat "$REPO/local/pikvm.txt"; } >> "$MNT/boot/pikvm.txt"
+		echo "appended local/pikvm.txt ($(grep -cE '^[A-Z_0-9]+=' "$REPO/local/pikvm.txt") settings)"
+	fi
 fi
+
+printf 'profile=%s\ncommit=%s\nbuilt=%s\n' "$PROFILE" "$COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$MNT/etc/blikvm-build"
+cat "$MNT/etc/blikvm-build"
+
 mount "${LOOP}p2" "$MNT/var/lib/kvmd/pst"
 mount "${LOOP}p4" "$MNT/var/lib/kvmd/msd"
 chroot "$MNT" chown kvmd-pst:kvmd-pst /var/lib/kvmd/pst
 chroot "$MNT" chown kvmd:kvmd /var/lib/kvmd/msd
 df -h "$MNT" "$MNT/boot" | sed 's|'"$MNT"'|/|'
-ls "$MNT/boot" "$MNT/boot/extlinux"
+
+if [ $PROFILE = release ]; then
+	log "release check"
+	bad=
+	fail() { echo "FAIL: $*"; bad=1; }
+	[ -s "$MNT/root/.ssh/authorized_keys" ] && fail "root has authorized SSH keys"
+	grep -vqE '^[[:space:]]*(#.*)?$|^FIRST_BOOT=1$' "$MNT/boot/pikvm.txt" && fail "pikvm.txt has settings beyond FIRST_BOOT=1"
+	grep -rqsE 'WIFI_(ESSID|PASSWD)=' "$MNT/boot" "$MNT/etc/kvmd" && fail "Wi-Fi settings present"
+	grep -q '^label test' "$MNT/boot/extlinux/extlinux.conf" && fail "test boot entry present"
+	[ -e "$MNT/boot/test" ] && fail "test boot slot present"
+	grep -q 'lockdown=integrity' "$MNT/boot/extlinux/extlinux.conf" || fail "kernel lockdown not on the boot line"
+	grep -q 'debugfs=off' "$MNT/boot/extlinux/extlinux.conf" || fail "debugfs not off on the boot line"
+	[ -e "$MNT/etc/ssh/sshd_config.d/10-dev-keys-only.conf" ] && fail "dev sshd config present"
+	[ -e "$MNT/usr/local/bin/mii-dump" ] && fail "dev tool mii-dump present"
+	ls "$MNT"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 && fail "SSH host keys baked into the image"
+	ls "$MNT"/etc/kvmd/nginx/ssl/* >/dev/null 2>&1 && fail "TLS keys baked into the image"
+	[ -s "$MNT/etc/machine-id" ] && fail "machine-id set"
+	grep -q '^PermitRootLogin yes' "$MNT/etc/ssh/sshd_config" || fail "sshd does not match PiKVM (PermitRootLogin yes)"
+	grep -q '^profile=release$' "$MNT/etc/blikvm-build" || fail "build label is not release"
+	if [ -n "$bad" ]; then
+		umount -R "$MNT"; losetup -d "$LOOP"; trap - EXIT; rm -f "$IMG"
+		echo "release check failed: image deleted"; exit 1
+	fi
+	echo "release check passed"
+fi
 sync
 umount -R "$MNT"
 
@@ -66,6 +149,6 @@ losetup -d "$LOOP"; trap - EXIT
 
 log "compressing"
 xz -T0 -6 -f -k "$IMG"
-sha256sum "$IMG.xz" | tee "$IMG.xz.sha256"
+(cd "$OUT" && sha256sum "$NAME.img.xz" | tee "$NAME.img.xz.sha256")
 ls -lh "$IMG" "$IMG.xz"
 chown "$OWNER" "$OUT"/*

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Dump clause-22 PHY registers of a network interface (SIOCGMIIREG).
+
+    mii-dump [iface] [count] [interval_s]
+
+Prints BMCR/BMSR/ANAR/ANLPAR/... for page 0, once or repeatedly, so link
+flaps can be correlated with register state. Read-only: never writes.
+"""
+import fcntl
+import socket
+import struct
+import sys
+import time
+
+SIOCGMIIPHY = 0x8947
+SIOCGMIIREG = 0x8948
+NAMES = {0: "BMCR", 1: "BMSR", 2: "ID1", 3: "ID2", 4: "ANAR", 5: "ANLPAR",
+         6: "ANER", 0x0a: "STAT1000", 0x0f: "ESTATUS", 0x10: "VND10",
+         0x11: "VND11", 0x12: "VND12", 0x13: "VND13", 0x1f: "PAGESEL"}
+
+
+def main() -> None:
+    iface = sys.argv[1] if len(sys.argv) > 1 else "eth0"
+    count = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    interval = float(sys.argv[3]) if len(sys.argv) > 3 else 0.5
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    ifr = struct.pack("16sHHHH", iface.encode(), 0, 0, 0, 0)
+    phy = struct.unpack("16sHHHH", fcntl.ioctl(s, SIOCGMIIPHY, ifr))[1]
+    print(f"{iface}: PHY address {phy}")
+    for n in range(count):
+        vals = []
+        for reg in range(32):
+            req = struct.pack("16sHHHH", iface.encode(), phy, reg, 0, 0)
+            # struct mii_ioctl_data: phy_id, reg_num, val_in, val_out -> [4] is the read value
+            vals.append(struct.unpack("16sHHHH", fcntl.ioctl(s, SIOCGMIIREG, req))[4])
+        bmsr = vals[1]
+        print(f"[{time.strftime('%H:%M:%S')}] link={'UP' if bmsr & 4 else 'down'} "
+              f"an_done={1 if bmsr & 0x20 else 0} rf={1 if bmsr & 0x10 else 0} "
+              + " ".join(f"{NAMES.get(r, f'r{r:02x}')}={v:04x}" for r, v in enumerate(vals)))
+        if n + 1 < count:
+            time.sleep(interval)
+
+
+if __name__ == "__main__":
+    main()

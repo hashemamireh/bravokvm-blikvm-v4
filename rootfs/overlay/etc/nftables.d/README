@@ -1,0 +1,4 @@
+Local firewall rules: files named *.nft here are included by /etc/nftables.conf.
+Example, allowing TCP port 8080:
+    add element inet filter tcp_allowed { 8080 }
+Apply with: rw; systemctl restart nftables; ro

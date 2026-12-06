@@ -1,0 +1,60 @@
+# Licensing of every file in this repository (https://reuse.software).
+# Check with: reuse lint
+# When several annotations match a file, the last one wins.
+version = 1
+
+# Default: the project's own work.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Board device tree (MIT available on request).
+[[annotations]]
+path = "dts/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Kernel patches, ours and third-party: part of Linux. Each patch's From:
+# line names its author. "override": the SPDX lines inside the diffs belong
+# to the kernel files they touch, not to the patch files.
+[[annotations]]
+path = "patches/linux/**"
+precedence = "override"
+SPDX-FileCopyrightText = "The respective patch authors (see each patch's From: line)"
+SPDX-License-Identifier = "GPL-2.0-only"
+
+[[annotations]]
+path = "patches/linux/README.md"
+precedence = "override"
+SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Kernel and U-Boot configuration.
+[[annotations]]
+path = "configs/linux/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-License-Identifier = "GPL-2.0-only"
+
+[[annotations]]
+path = "configs/u-boot/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "blikvm-v4-open contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Device trees decompiled from BliCube's v3.1.0 firmware (Linux and U-Boot).
+[[annotations]]
+path = "reference/vendor-v3.1.0/**"
+precedence = "override"
+SPDX-FileCopyrightText = "BliCube, Allwinner and the Linux and U-Boot contributors"
+SPDX-License-Identifier = "GPL-2.0-only"
+
+# kvmd platform config, derived from PiKVM's (kvmd is GPL-3.0-or-later).
+[[annotations]]
+path = "rootfs/overlay/usr/lib/kvmd/main.yaml"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["Maxim Devaev and the PiKVM contributors", "blikvm-v4-open contributors"]
+SPDX-License-Identifier = "GPL-3.0-or-later"
