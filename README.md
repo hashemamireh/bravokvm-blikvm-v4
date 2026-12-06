@@ -37,6 +37,7 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. This project r
 | `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
 | `local/` | Gitignored per-developer settings for dev images: `local/pikvm.txt` (e.g. Wi-Fi credentials), `local/authorized_keys` (SSH public keys) |
 | `scripts/gather-sources.sh` | Collects the complete corresponding source (GPL) for a published image |
+| `docs/flashing.md` | Writing the card, `pikvm.txt` settings, first boot, default passwords, going back to vendor firmware |
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |

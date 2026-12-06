@@ -7,7 +7,7 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 - USB keyboard and mouse
 - Ethernet and Wi-Fi
 
-**P0** blocks a public release. **P1** should be in the first release. **P2** can come later. A **Decision** needs the maintainer's call.
+**P0** blocks a public release. **P1** should be in the first release. **P2** can come later. **P3** is deprioritised: nice to have, no plan to do it soon. A **Decision** needs the maintainer's call.
 
 ## 1. Hardware and features
 
@@ -15,7 +15,16 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   - Wi-Fi from `pikvm.txt`
   - TLS and SSH host key generation
   - the MSD partition growing to fill the card
-- [ ] **P0 ATX buttons.** Test power (PH4) and reset (PI16) against a real PC. Find the power LED (PH10) and HDD LED (PH9) polarity, then set `*_led_inverted` if needed.
+
+  First run 2026-12-05 (release image from 7257f0b-dirty, Ethernet only):
+  - **Found and fixed:** the board waited forever at U-Boot's "Enter choice:". The release `extlinux.conf` had a `menu title` line, which turns on the prompt, and `timeout 0` then waits for a key. The line is gone, and the release check now rejects that combination. The image needs a rebuild.
+  - **Passed from outside:** web UI (HTTP redirects to HTTPS, login page 200); a new SSH host key (differs from the dev card's); password SSH login offered, as on PiKVM; ports 22/80/443 open, others closed; nothing announced over mDNS.
+  - **Clock:** the TLS certificate's validity starts 2026-11-10, so the clock was not set yet when first boot ran (it was correct later, after network time). Harmless, but see the RTC item.
+- [ ] **P3 ATX buttons** (deprioritised 2026-12-05: no ATX PC to test with, and the bench test below was judged not worth the effort for now; ATX stays configured but untested). Test power (PH4) and reset (PI16) against a real PC. Find the power LED (PH10) and HDD LED (PH9) polarity, then set `*_led_inverted` if needed.
+
+  No ATX PC available, so test at the adapter (ATXA-B) header with a meter and scope instead. Pins, top to bottom: LED PWR−, LED PWR+, LED HDD−, LED HDD+, BTN PWR−, BTN PWR+, BTN RST−, BTN RST+. BliCube's ATXA-A board, whose circuit the v4 has on board, puts an optocoupler (four SOP4 parts) on each signal, so the header is isolated from the BliKVM. Per BliCube's table, a high GPIO closes BTN± and a lit LED reads high.
+  - **Buttons:** pull BTN PWR+ up to 3.3–5 V through 10 kΩ, BTN PWR− to that supply's ground, and scope BTN PWR+. A press should drop it near 0 V for ~0.5 s (short) or ~5 s (long). Same for reset. A meter in diode or resistance mode (red on +) also works; an opto output conducts one way only.
+  - **LEDs:** first read PH10 and PH9 idle on the board. Then feed 5 V through 1 kΩ into LED PWR+ (LED PWR− to ground) and check the web UI's power LED; same for HDD.
 - [ ] **P0 Mass storage.**
   - [ ] Boot a target from a CD-sized ISO.
   - [ ] Port PiKVM patch **1102** (DVD mode, needed for large ISOs) and 1103 from `patches/linux/pending/`.
@@ -169,6 +178,13 @@ Not legal advice: verify before release.
   - Choose a project name that doesn't use either mark as our brand.
   - Use descriptive wording only ("for the BliKVM v4", "runs PiKVM's kvmd"), and add a "not affiliated with or endorsed by" notice.
   - Decide whether the PiKVM branding in the web UI may ship as-is or needs PiKVM's permission.
+
+  Research 2026-12-05 (not legal advice):
+  - **PiKVM:** registered. pikvm.org writes "PiKVM®", and a US filing by PIKVM LTD exists (serial 97178062, filed 2021-12-17, covering circuit boards at least; the full goods list was not readable). PiKVM publishes **no trademark or name-use policy** (pikvm.org, docs.pikvm.org, the FAQ and the GitHub README have none). So there is no explicit permission to lean on.
+  - **BliKVM / BliCube:** no registration found in the US records searched, and no policy on their GitHub. BliCube's own v4 firmware runs its own web server, not kvmd, so it is no precedent for PiKVM branding.
+  - **Decided 2026-12-05:** we will not ask PiKVM.
+  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, and the avahi service ("PiKVM Web Server"). Most other "PiKVM" strings are GPL copyright headers, which must stay.
+  - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
 - [ ] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
 
 ## 6. Maintenance

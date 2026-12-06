@@ -127,6 +127,10 @@ if [ $PROFILE = release ]; then
 	[ -e "$MNT/boot/test" ] && fail "test boot slot present"
 	grep -q 'lockdown=integrity' "$MNT/boot/extlinux/extlinux.conf" || fail "kernel lockdown not on the boot line"
 	grep -q 'debugfs=off' "$MNT/boot/extlinux/extlinux.conf" || fail "debugfs not off on the boot line"
+	# U-Boot: any "menu" or "prompt 1" line shows a prompt, which with "timeout 0" waits forever.
+	grep -qE '^[[:space:]]*timeout[[:space:]]+0' "$MNT/boot/extlinux/extlinux.conf" \
+		&& grep -qiE '^[[:space:]]*(menu|prompt[[:space:]]+[1-9])' "$MNT/boot/extlinux/extlinux.conf" \
+		&& fail "extlinux.conf: a menu or prompt with timeout 0 waits for a key forever"
 	[ -e "$MNT/etc/ssh/sshd_config.d/10-dev-keys-only.conf" ] && fail "dev sshd config present"
 	[ -e "$MNT/usr/local/bin/mii-dump" ] && fail "dev tool mii-dump present"
 	ls "$MNT"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 && fail "SSH host keys baked into the image"
