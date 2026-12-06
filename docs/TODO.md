@@ -27,13 +27,13 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   No ATX PC available, so test at the adapter (ATXA-B) header with a meter and scope instead. Pins, top to bottom: LED PWR−, LED PWR+, LED HDD−, LED HDD+, BTN PWR−, BTN PWR+, BTN RST−, BTN RST+. BliCube's ATXA-A board, whose circuit the v4 has on board, puts an optocoupler (four SOP4 parts) on each signal, so the header is isolated from the BliKVM. Per BliCube's table, a high GPIO closes BTN± and a lit LED reads high.
   - **Buttons:** pull BTN PWR+ up to 3.3–5 V through 10 kΩ, BTN PWR− to that supply's ground, and scope BTN PWR+. A press should drop it near 0 V for ~0.5 s (short) or ~5 s (long). Same for reset. A meter in diode or resistance mode (red on +) also works; an opto output conducts one way only.
   - **LEDs:** first read PH10 and PH9 idle on the board. Then feed 5 V through 1 kΩ into LED PWR+ (LED PWR− to ground) and check the web UI's power LED; same for HDD.
-- [ ] **P0 Mass storage.**
-  - [ ] Boot a target from a CD-sized ISO.
-  - [ ] Port PiKVM patch **1102** (DVD mode, needed for large ISOs) and 1103 from `patches/linux/pending/`.
+- [x] **P0 Mass storage.** Done 2026-12-06: Ubuntu 26.04.1 Desktop (6.5 GB) uploaded through the web UI, served in CD/DVD mode, read back on a Mac with the full 6.5 GB visible and a SHA-256 matching Ubuntu's published sum; a Lenovo M720q booted from it.
+  - [x] Boot a target from an ISO.
+  - [x] Port PiKVM patch **1102** (DVD mode, needed for large ISOs) and 1103 from `patches/linux/pending/`. Done 2026-12-06: rebased onto v7.4-rc5. On the board, `kvmd-otgmsd` loads a 1 GB and a 3 GB image as CD/DVD, read-only, and ejects them; the kernel no longer cuts images above ~2.28 GB (the CD addressing limit). Verified from a host with the Ubuntu ISO above.
 - [ ] **P1 Remaining PiKVM gadget patches:** HID 1001–1003 (remote wakeup and others), UVC 1302, nbd 1401.
 - [ ] **P1 HDMI audio.** Does the MS2131 expose a UAC device, and does kvmd's audio path work? Needs `SND_USB_AUDIO`.
 - [ ] **P1 Board checks:**
-  - [ ] **RTC:** PCF8563 keeps time across power-off, and `hwclock` works.
+  - [ ] **RTC:** PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
   - [ ] **LEDs:** they work.
   - [ ] **CPU:** DVFS scales.
   - [ ] **Thermal:** readings look sane.
@@ -118,11 +118,13 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
 
   Done 2026-12-05 in `build-rootfs.sh` (PiKVM defaults with the same overrides) and `build-image.sh --dev` (random passwords and key-only SSH for dev). Not yet booted from a fresh card: see the fresh-flash test.
 
-- [ ] **P0 Flashing guide:**
+- [x] **P0 Flashing guide:**
   - how to write the image
   - what to put in `pikvm.txt`
   - how to find the device (DHCP or LCD)
   - **how to go back to vendor firmware:** keep the original card
+
+  Done 2026-12-06: `docs/flashing.md`. Used for the fresh-flash test; the password-change steps worked as written. Update it for the bravoKVM rename and once the LCD shows the address.
 - [ ] **P1 Recovery guide:** serial console over USB-C, the U-Boot menu, `ums 0 mmc 0`, and FEL.
 
 ## 4. Reproducibility and version pinning
@@ -184,8 +186,8 @@ Not legal advice: verify before release.
   Research 2026-12-05 (not legal advice):
   - **PiKVM:** registered. pikvm.org writes "PiKVM®", and a US filing by PIKVM LTD exists (serial 97178062, filed 2021-12-17, covering circuit boards at least; the full goods list was not readable). PiKVM publishes **no trademark or name-use policy** (pikvm.org, docs.pikvm.org, the FAQ and the GitHub README have none). So there is no explicit permission to lean on.
   - **BliKVM / BliCube:** no registration found in the US records searched, and no policy on their GitHub. BliCube's own v4 firmware runs its own web server, not kvmd, so it is no precedent for PiKVM branding.
-  - **Decided 2026-12-05:** we will not ask PiKVM. BliKVM in names is acceptable (unregistered, and a port helps their hardware). Candidate name: **betaKVM**, repo `betakvm-blikvm-v4`; no existing project of that name found in a web search.
-  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
+  - **Decided 2026-12-05:** we will not ask PiKVM. BliKVM in names is acceptable (unregistered, and a port helps their hardware). **Name chosen 2026-12-06: bravoKVM**, repo `bravokvm-blikvm-v4`; a web search found no existing project or product of that name. Still to do: rename the repo, the image files and the copyright holder in `REUSE.toml`; logo and web UI rebrand.
+  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), the USB drive name a target sees ("PiKVM Optical Drive", kvmd's `inquiry_string` setting), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
   - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
 - [ ] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
 
