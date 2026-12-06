@@ -19,6 +19,8 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   First run 2026-12-05 (release image from 7257f0b-dirty, Ethernet only):
   - **Found and fixed:** the board waited forever at U-Boot's "Enter choice:". The release `extlinux.conf` had a `menu title` line, which turns on the prompt, and `timeout 0` then waits for a key. The line is gone, and the release check now rejects that combination. The image needs a rebuild.
   - **Passed from outside:** web UI (HTTP redirects to HTTPS, login page 200); a new SSH host key (differs from the dev card's); password SSH login offered, as on PiKVM; ports 22/80/443 open, others closed; nothing announced over mDNS.
+  - **Passed on the board:** `/etc/blikvm-build` says release; lockdown `[integrity]`; debugfs absent; PIMSD grown to 25.2 GB on a 32 GB card; `pikvm.txt` consumed and deleted; kvmd, nginx, kvmd-otg, nftables and sshd active, no failed units; changing both passwords as in `docs/flashing.md` step 6 worked.
+  - **Not covered yet:** Wi-Fi from `pikvm.txt` (this run used Ethernet only), and the fixed image booting unattended.
   - **Clock:** the TLS certificate's validity starts 2026-11-10, so the clock was not set yet when first boot ran (it was correct later, after network time). Harmless, but see the RTC item.
 - [ ] **P3 ATX buttons** (deprioritised 2026-12-05: no ATX PC to test with, and the bench test below was judged not worth the effort for now; ATX stays configured but untested). Test power (PH4) and reset (PI16) against a real PC. Find the power LED (PH10) and HDD LED (PH9) polarity, then set `*_led_inverted` if needed.
 
@@ -182,8 +184,8 @@ Not legal advice: verify before release.
   Research 2026-12-05 (not legal advice):
   - **PiKVM:** registered. pikvm.org writes "PiKVM®", and a US filing by PIKVM LTD exists (serial 97178062, filed 2021-12-17, covering circuit boards at least; the full goods list was not readable). PiKVM publishes **no trademark or name-use policy** (pikvm.org, docs.pikvm.org, the FAQ and the GitHub README have none). So there is no explicit permission to lean on.
   - **BliKVM / BliCube:** no registration found in the US records searched, and no policy on their GitHub. BliCube's own v4 firmware runs its own web server, not kvmd, so it is no precedent for PiKVM branding.
-  - **Decided 2026-12-05:** we will not ask PiKVM.
-  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, and the avahi service ("PiKVM Web Server"). Most other "PiKVM" strings are GPL copyright headers, which must stay.
+  - **Decided 2026-12-05:** we will not ask PiKVM. BliKVM in names is acceptable (unregistered, and a port helps their hardware). Candidate name: **betaKVM**, repo `betakvm-blikvm-v4`; no existing project of that name found in a web search.
+  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
   - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
 - [ ] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
 
