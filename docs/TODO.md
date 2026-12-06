@@ -32,7 +32,7 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   - [x] Port PiKVM patch **1102** (DVD mode, needed for large ISOs) and 1103 from `patches/linux/pending/`. Done 2026-12-06: rebased onto v7.4-rc5. On the board, `kvmd-otgmsd` loads a 1 GB and a 3 GB image as CD/DVD, read-only, and ejects them; the kernel no longer cuts images above ~2.28 GB (the CD addressing limit). Verified from a host with the Ubuntu ISO above.
 - [x] **P1 Remaining PiKVM gadget patches:** HID 1001–1003 (remote wakeup and others), UVC 1302, nbd 1401.
 
-  Done 2026-12-06: 1001–1003 and 1401 rebased onto v7.4-rc5 and carried; kvmd now sets `wakeup_on_write` and advertises remote wakeup, and `/sys/block/nbd*/disconnect` exists. 1302 (UVC) dropped: it may sleep in the completion handler on v7.4, and only the off-by-default webcam mode uses it. Still to test by hand: keyboard input waking a sleeping target.
+  Done 2026-12-06: 1001–1003 and 1401 rebased onto v7.4-rc5 and carried; kvmd now sets `wakeup_on_write` and advertises remote wakeup, and `/sys/block/nbd*/disconnect` exists. 1302 (UVC) dropped: it may sleep in the completion handler on v7.4, and only the off-by-default webcam mode uses it. Keyboard input waking a sleeping target: confirmed working 2026-12-06.
 
 - [ ] **P1 HDMI audio.** Does the MS2131 expose a UAC device, and does kvmd's audio path work? Needs `SND_USB_AUDIO`.
 
@@ -117,7 +117,7 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
 
 - [x] **P1 `SECURITY.md`:** how to report vulnerabilities, and what is in scope.
 
-  Done 2026-12-06: reports through GitHub private vulnerability reporting. **To do on GitHub:** enable it (Settings → Code security → Private vulnerability reporting).
+  Done 2026-12-06: reports through GitHub private vulnerability reporting. Enabled on GitHub 2026-12-06.
 
 - [ ] **P2 Review the build's supply chain.** Verify that every downloaded artifact is pinned by hash; see §4.
 - **Non-goal:** H616 secure boot (eFuse ROTPK). Burning the eFuses is irreversible, and anyone with physical access can swap the card anyway.
