@@ -7,3 +7,5 @@ build/
 
 # Local, per-developer settings: Wi-Fi credentials etc. Never commit.
 /local/
+
+branding/drafts/

@@ -54,6 +54,12 @@ kvmd:
             - "--jpeg-sink=kvmd::ustreamer::jpeg"
             - "--jpeg-sink-mode=0660"
 
+otg:
+    # What a target computer sees: USB device name, and the vendor in the
+    # mass-storage drive's name ("bravoKVM Optical Drive"; at most 8 chars).
+    manufacturer: bravoKVM
+    product: bravoKVM Composite Device
+
 vnc:
     memsink:
         jpeg:

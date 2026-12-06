@@ -213,6 +213,9 @@ echo "PermitRootLogin yes" >> "$ROOT/etc/ssh/sshd_config"   # as PiKVM's build d
 [ -n "$ROOT_PASSWD$WEBUI_ADMIN_PASSWD$IPMI_ADMIN_PASSWD" ] && echo "custom passwords set" \
 	|| echo "default passwords: root/root, web admin/admin (change them after first boot)"
 
+log "branding: PiKVM -> bravoKVM (scripts/rebrand.py)"
+python3 "$REPO/scripts/rebrand.py" "$ROOT" "$REPO/branding/web"
+
 log "kernel"
 cp "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb" "$ROOT/boot/"
 make -s -C "$SRC/linux" O="$WORK/build/linux" INSTALL_MOD_PATH="$ROOT" INSTALL_MOD_STRIP=1 modules_install
