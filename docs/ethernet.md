@@ -2,7 +2,7 @@
 
 ## Resolution (2026-12-05): working, 100 Mbps/Full, stable
 
-Verified on hardware: link up on the first negotiation, no flaps over minutes, 0 RX/TX errors, 0% loss pinging the gateway over `eth0`, and DHCP gives an IPv4 address.
+Verified on hardware: no flaps over minutes once the link is up, 0 RX/TX errors, 0% loss pinging the gateway over `eth0`, and DHCP gives an IPv4 address.
 
 The final setup has three parts, all needed:
 
@@ -11,6 +11,10 @@ The final setup has three parts, all needed:
 3. **Keep page 8 reg 0x18 (AFE control) at its reset value `0x0007`** (`x-powers,keep-afe-control`). The `0x00bc` the mainline driver writes (Allwinner's BSP value, also used by Armbian) makes the link flap the same way, even in MDI.
 
 Items 2 and 3 are local driver properties added by `patches/linux/0040-local-net-phy-acx00-force-mdi-keep-afe-control.patch`. They are not in the upstream binding, so `dtbs_check` reports them as unexpected.
+
+**Only with one link partner (2026-12-06).** All of this was measured with the board plugged directly into a T-Mobile TMO-G4AR gateway. With a TP-Link TL-SG105 switch, every setting links 10/10, including MDI-X and the upstream driver's values (`upstream/ac300/test-logs/switch-test.md`). Items 2 and 3 cost nothing on the switch. An Intel I219-V (Lenovo M720q) on the gateway, on the short cable where the AC300 almost never holds, links 10/10 at 100 Mbps in auto, forced MDI and forced MDI-X, so the AC300 is the marginal end (`upstream/ac300/test-logs/26-m720q-intel-i219-partner-trials.log`).
+
+**Remaining boot-time bounces.** With items 2 and 3, the link still bounces 0–11 times in the first ~30 s after boot on the gateway. The cause is a third driver value, page 6 reg `0x14` = `0x708b` (bit 1); its reset value `0x7088` gave no bounces on 7 of 8 boots (`upstream/ac300/test-logs/boot-bounces.md`). Not applied locally yet.
 
 **Not needed:** the CCU 25 MHz EPHY clock (`CLK_EMAC_25M`). It is off in the final setup and the link is stable. Patch 0001, which fixes that clock's reported rate, is a correct upstream fix but no longer used here.
 
@@ -27,7 +31,7 @@ The results:
 | --- | --- |
 | defaults, MDI | stable (3/3) |
 | defaults, MDI-X | flapping (3/3); page 0 reg `0x19` read `0880` (`103b` in MDI with link up)[^reg19] |
-| MDI + each driver tuning value alone | stable, except page 8 `0x18` = `0x00bc`: flapping |
+| MDI + each driver tuning value alone | stable, except page 8 `0x18` = `0x00bc`: flapping. (Missed page 6 `0x14` = `0x708b`, which only holds about 1 link-up in 4; see above.) |
 | MDI + all driver values except page 8 `0x18` | stable |
 | MDI + all driver values | flapping |
 | 10 Mbit only | stable even before any fix |
@@ -37,7 +41,7 @@ The results:
 
 ### Still open
 
-- **Report upstream.** This is worth reporting to the AC300 driver author: is it an AC300 MDI-X erratum, board pair wiring, or a package-specific AFE value?
+- **Report upstream.** An interoperability report to the AC300 driver author is drafted in `upstream/ac300/` (not sent). A fix-style net patch was dropped once the switch test showed the failures are specific to the gateway.
 - **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves both at values that work; reading its page 0 `0x13` and page 8 `0x18` would confirm.
 
 - **The hardware facts and the debugging history** are in the appendix below.
