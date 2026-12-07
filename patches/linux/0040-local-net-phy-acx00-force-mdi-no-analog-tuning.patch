@@ -1,0 +1,86 @@
+From: Hashem Amireh <hashem.linux.contrib.certainty482@passmail.com>
+Subject: [PATCH] net: phy: acx00: add x-powers,force-mdi and x-powers,no-analog-tuning
+
+On the BliKVM v4 (MangoPi MCore, H616 + AC300, SID EPHY config 0x0506)
+the 100BASE-TX link to one link partner, a T-Mobile TMO-G4AR gateway,
+drops 0.6-0.9 s after link-up, again and again. Other partners are fine:
+a TP-Link TL-SG105 switch links first time with every setting below, and
+an Intel I219-V holds 50/50 link-ups with the gateway, on the cable where
+the AC300 does worst. So the AC300 is the marginal end of that link.
+
+Share of link-ups that held, AC300 to the gateway, 10-20 autonegotiation
+restarts per setting, EPHY reset between settings:
+
+  setting                                         long cable     switch
+  driver values (auto MDI/MDI-X)                  kept dropping  1.00
+  reset values, MDI-X                             never held     1.00
+  driver values, MDI, p8 0x18 at reset            0.25, 0.57     1.00
+  reset values, MDI                               0.91, 1.00     1.00
+  driver values, MDI, p8 0x18 + p6 0x14 at reset  0.92, 1.00     1.00
+
+On a short, thin patch cable to the same gateway every setting holds
+0-5% of link-ups, so no setting fixes that partner in general.
+
+Two things matter on this board: MDI, and not writing the analog tuning
+values (page 6 reg 0x14 0x708b and page 8 reg 0x18 0x00bc each make the
+link worse; the reset values 0x7088 and 0x0007 do not). Leaving all the
+page 6 and page 8 analog writes out measured the same as leaving out
+only those two, so add two package-node booleans:
+
+- x-powers,force-mdi: MDI instead of auto MDI/MDI-X;
+- x-powers,no-analog-tuning: keep the page 6 and page 8 analog
+  registers at their reset values. The page 0-2 setup (xMII clock,
+  power saving, 10BASE-T filter) is still written.
+
+Signed-off-by: Hashem Amireh <hashem.linux.contrib.certainty482@passmail.com>
+---
+diff --git a/drivers/net/phy/xpowers/acx00.c b/drivers/net/phy/xpowers/acx00.c
+--- a/drivers/net/phy/xpowers/acx00.c
++++ b/drivers/net/phy/xpowers/acx00.c
+@@ -35,6 +35,7 @@
+ #define ACX00_PAGE0_GLOBAL_CONFIG_REG		0x13
+ #define ACX00_PAGE0_XMII_RX_CLOCK_INVERT	BIT(12)
+ #define ACX00_PAGE0_MDI_MODE_MASK		GENMASK(1, 0)
++#define ACX00_PAGE0_MDI_MODE_MDI		0
+ #define ACX00_PAGE0_MDI_MODE_AUTO		2
+ 
+ #define ACX00_PAGE1_APS_CONTROL_REG		0x12
+@@ -91,6 +92,8 @@
+ 	bool is_ac300;
+ 	bool use_low_calibration_tuning;
+ 	bool xmii_rx_clock_inverted;
++	bool force_mdi;
++	bool no_analog_tuning;
+ };
+ 
+ static int acx00_ephy_read_page(struct phy_device *phydev)
+@@ -278,6 +281,10 @@
+ 	priv->xmii_rx_clock_inverted =
+ 		of_property_read_bool(package_node,
+ 				      "x-powers,xmii-rx-clock-inverted");
++	priv->force_mdi =
++		of_property_read_bool(package_node, "x-powers,force-mdi");
++	priv->no_analog_tuning =
++		of_property_read_bool(package_node, "x-powers,no-analog-tuning");
+ 
+ 	if (priv->is_ac300)
+ 		priv->control =
+@@ -391,7 +398,8 @@
+ 	lockdep_assert_held(&priv->state_lock);
+ 
+ 	global_config = FIELD_PREP(ACX00_PAGE0_MDI_MODE_MASK,
+-				   ACX00_PAGE0_MDI_MODE_AUTO);
++				   priv->force_mdi ? ACX00_PAGE0_MDI_MODE_MDI :
++						     ACX00_PAGE0_MDI_MODE_AUTO);
+ 	if (priv->xmii_rx_clock_inverted)
+ 		global_config |= ACX00_PAGE0_XMII_RX_CLOCK_INVERT;
+ 
+@@ -432,7 +440,7 @@
+ 			   ACX00_PAGE2_10BT_FIR_SELECT_MASK,
+ 			   FIELD_PREP(ACX00_PAGE2_10BT_FIR_SELECT_MASK,
+ 				      ACX00_PAGE2_10BT_FIR_SELECT_DEFAULT));
+-	if (ret)
++	if (ret || priv->no_analog_tuning)
+ 		goto out_restore_page;
+ 
+ 	ret = acx00_ephy_write_page(phydev, ACX00_PAGE_6);

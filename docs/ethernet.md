@@ -8,13 +8,29 @@ The final setup has three parts, all needed:
 
 1. **AC300 input clock:** the 24 MHz oscillator through PWM5's bypass, `clocks = <&pwm 5>`, from James Hilliard's H616 PWM v12 series (`patches/linux/0027`–`0030`). Without an input clock the AC300 does not answer on MDIO at all.
 2. **Force MDI** (`x-powers,force-mdi`). In MDI-X, which auto mode picks about half the time, autonegotiation completes but the 100 Mbps link drops ~0.7 s later, forever, even with every tuning register at its reset default.
-3. **Keep page 8 reg 0x18 (AFE control) at its reset value `0x0007`** (`x-powers,keep-afe-control`). The `0x00bc` the mainline driver writes (Allwinner's BSP value, also used by Armbian) makes the link flap the same way, even in MDI.
+3. **Leave the analog registers at their reset values** (`x-powers,no-analog-tuning`). The mainline driver writes Allwinner's BSP tuning values (also used by Armbian) to pages 6 and 8. Two of them make the link drop the same way: page 8 reg `0x18` = `0x00bc` (reset `0x0007`) even in MDI, and page 6 reg `0x14` = `0x708b` (reset `0x7088`), which caused the 0–11 bounces in the first ~30 s after boot (`upstream/ac300/test-logs/boot-bounces.md`). Leaving all page 6 and page 8 writes out measured the same as leaving out only those two. The page 0–2 setup (xMII clock, power saving off, 10BASE-T filter) is still written.
 
-Items 2 and 3 are local driver properties added by `patches/linux/0040-local-net-phy-acx00-force-mdi-keep-afe-control.patch`. They are not in the upstream binding, so `dtbs_check` reports them as unexpected.
+Items 2 and 3 are local driver properties added by `patches/linux/0040-local-net-phy-acx00-force-mdi-no-analog-tuning.patch`. They are not in the upstream binding, so `dtbs_check` reports them as unexpected.
 
 **Only with one link partner (2026-12-06).** All of this was measured with the board plugged directly into a T-Mobile TMO-G4AR gateway. With a TP-Link TL-SG105 switch, every setting links 10/10, including MDI-X and the upstream driver's values (`upstream/ac300/test-logs/switch-test.md`). Items 2 and 3 cost nothing on the switch. An Intel I219-V (Lenovo M720q) on the gateway, on the short cable where the AC300 almost never holds, links 10/10 at 100 Mbps in auto, forced MDI and forced MDI-X, so the AC300 is the marginal end (`upstream/ac300/test-logs/26-m720q-intel-i219-partner-trials.log`).
 
-**Remaining boot-time bounces.** With items 2 and 3, the link still bounces 0–11 times in the first ~30 s after boot on the gateway. The cause is a third driver value, page 6 reg `0x14` = `0x708b` (bit 1); its reset value `0x7088` gave no bounces on 7 of 8 boots (`upstream/ac300/test-logs/boot-bounces.md`). Not applied locally yet.
+Share of link-ups that held with the gateway (`upstream/ac300/test-logs/`):
+
+| Setting | Long cable | Short, thin cable | Switch |
+| --- | --- | --- | --- |
+| Upstream driver values (auto MDI/MDI-X) | kept dropping | 0.00 | 1.00 |
+| Reset values, MDI-X | never held | 0.00 | 1.00 |
+| Previous build (MDI, only `0x18` at reset) | 0.25, 0.57 | 0.03 | 1.00 |
+| Reset values, MDI | 0.91, 1.00 | 0.03 | 1.00 |
+| MDI, `0x18` and `0x14` at reset | 0.92, 1.00 | 0.05 | 1.00 |
+
+**The cable matters with that gateway.** On a short, thin (probably 28 AWG) patch cable no setting holds more than 5% of link-ups, while the same cable works first time through the switch. So the current build fixes the gateway on a normal cable, not in general.
+
+### If the Ethernet link keeps dropping
+
+- Try another cable: a standard Cat5e or Cat6 patch cable, not a thin or flat one.
+- Put a switch between the BliKVM and the router or gateway. Every switch tried so far works with every setting.
+- Check with `cat /sys/class/net/eth0/carrier_changes`: it should be 1 or 2 after boot and stay there.
 
 **Not needed:** the CCU 25 MHz EPHY clock (`CLK_EMAC_25M`). It is off in the final setup and the link is stable. Patch 0001, which fixes that clock's reported rate, is a correct upstream fix but no longer used here.
 
@@ -42,7 +58,8 @@ The results:
 ### Still open
 
 - **Report upstream.** An interoperability report to the AC300 driver author is drafted in `upstream/ac300/` (not sent). A fix-style net patch was dropped once the switch test showed the failures are specific to the gateway.
-- **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves both at values that work; reading its page 0 `0x13` and page 8 `0x18` would confirm.
+- **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves these registers at values that work; reading its page 0 `0x13`, page 6 `0x14` and page 8 `0x18` would confirm.
+- **The short-cable case with the gateway** has no fix yet (see above).
 
 - **The hardware facts and the debugging history** are in the appendix below.
 

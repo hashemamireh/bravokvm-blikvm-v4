@@ -151,13 +151,14 @@
 				nvmem-cells = <&ephy_configuration>;
 				nvmem-cell-names = "configuration";
 				/*
-				 * 100BASE-TX only holds in MDI and with page 8
-				 * reg 0x18 at its reset value on this board;
-				 * otherwise the link drops ~0.7 s after every
-				 * autonegotiation (patches/linux/0040).
+				 * MDI, and the analog registers left at their
+				 * reset values: with some link partners the
+				 * driver's tuning values or MDI-X make the
+				 * 100BASE-TX link drop ~0.7 s after link-up
+				 * (patches/linux/0040, docs/ethernet.md).
 				 */
 				x-powers,force-mdi;
-				x-powers,keep-afe-control;
+				x-powers,no-analog-tuning;
 
 				int_ephy: ethernet-phy@0 {
 					compatible = "ethernet-phy-id0044.1400";
