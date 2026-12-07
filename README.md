@@ -21,7 +21,7 @@ bravoKVM is not affiliated with or endorsed by PiKVM or BliCube; see [Trademarks
   - mainline U-Boot and Linux 7.4-rc5, with kernel lockdown and signed modules
   - the web UI end to end: HDMI video (MJPEG), USB keyboard and mouse
   - mass storage: ISOs from the web UI, as CD/DVD (a 6.5 GB Ubuntu ISO booted a PC)
-  - Ethernet (100 Mbps) and Wi-Fi. With some routers the Ethernet link keeps dropping; a better cable or a switch in between fixes it (`docs/ethernet.md`, "If the Ethernet link keeps dropping").
+  - Ethernet (100 Mbps) and Wi-Fi. With some routers the Ethernet link can take a minute or so to settle after boot; a better cable or a switch in between fixes it (`docs/ethernet.md`, "If the Ethernet link is slow to come up or keeps dropping").
   - first boot from a freshly written card: keys, certificates, `pikvm.txt`, storage growing to fill the card
 - **Not working or not tested yet:** the front-panel LCD, ATX power control (wired up but untested), H.264 video, HDMI audio (the capture chip has it, but kvmd sends audio only with H.264).
 

@@ -24,9 +24,9 @@ Share of link-ups that held with the gateway (`upstream/ac300/test-logs/`):
 | Reset values, MDI | 0.91, 1.00 | 0.03 | 1.00 |
 | MDI, `0x18` and `0x14` at reset | 0.92, 1.00 | 0.05 | 1.00 |
 
-**The cable matters with that gateway.** On a short, thin (probably 28 AWG) patch cable no setting holds more than 5% of link-ups, while the same cable works first time through the switch. So the current build fixes the gateway on a normal cable, not in general.
+**The cable matters with that gateway.** On a short, thin (probably 28 AWG) patch cable, no setting makes link-up reliable, while the same cable works first time through the switch. Most link-ups drop after ~0.7 s and the board keeps retrying, so the link takes from a few seconds to a minute or more to settle (only 3–5% of link-ups hold). Once it holds, it stays up. With the current build (2026-12-07): 6–18 link drops in the first ~40 s of each of 3 boots, then no drops for 25 minutes, including a 5-minute smoke-test watch. So on that cable the link is slow and noisy to come up after each boot, replug or gateway restart, but stable once up.
 
-### If the Ethernet link keeps dropping
+### If the Ethernet link is slow to come up or keeps dropping
 
 - Try another cable: a standard Cat5e or Cat6 patch cable, not a thin or flat one.
 - Put a switch between the BliKVM and the router or gateway. Every switch tried so far works with every setting.
@@ -59,7 +59,7 @@ The results:
 
 - **Report upstream.** An interoperability report to the AC300 driver author is drafted in `upstream/ac300/` (not sent). A fix-style net patch was dropped once the switch test showed the failures are specific to the gateway.
 - **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves these registers at values that work; reading its page 0 `0x13`, page 6 `0x14` and page 8 `0x18` would confirm.
-- **The short-cable case with the gateway** has no fix yet (see above).
+- **The short-cable case with the gateway:** link-up still takes up to a minute or more (see above). Waiting for the driver author's view before trying more settings.
 
 - **The hardware facts and the debugging history** are in the appendix below.
 
