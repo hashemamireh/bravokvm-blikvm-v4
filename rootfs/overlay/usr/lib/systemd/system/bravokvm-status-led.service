@@ -1,0 +1,15 @@
+# The green LED on the front of the BliKVM v4 is lit while kvmd runs, so the
+# device shows at a glance when the KVM is up.
+[Unit]
+Description=bravoKVM - front status LED on while kvmd runs
+After=kvmd.service
+BindsTo=kvmd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 1 > /sys/class/leds/green:status/brightness'
+ExecStop=/bin/sh -c 'echo 0 > /sys/class/leds/green:status/brightness'
+
+[Install]
+WantedBy=kvmd.service

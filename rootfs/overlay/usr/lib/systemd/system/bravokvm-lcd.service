@@ -1,0 +1,24 @@
+# The front-panel LCD of the BliKVM v4 (/usr/lib/blikvm/lcd): addresses, a QR
+# code for the web UI, system and KVM state. SW2 changes the screen, SW1 turns
+# the backlight off and on.
+[Unit]
+Description=bravoKVM - front-panel display
+After=kvmd.service network.target
+
+[Service]
+User=bravokvm-lcd
+Group=bravokvm-lcd
+# A copy of kvmd's password file (owner-only), to warn while the web UI
+# still has the default password. bravokvm-lcd-htpasswd.path restarts the
+# service when the file changes.
+LoadCredential=htpasswd:/etc/kvmd/htpasswd
+ExecStart=/usr/lib/blikvm/lcd
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

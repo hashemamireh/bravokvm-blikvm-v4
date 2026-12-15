@@ -197,10 +197,11 @@ rm -f /boot/config.txt /boot/cmdline.txt
 ln -sf /dev/null /etc/systemd/network/99-default.link   # keep eth0/wlan0 names
 mkdir -p /var/lib/private /var/lib/kvmd/pst /var/lib/kvmd/msd
 chmod 700 /var/lib/private
+systemd-sysusers   # our users (usr/lib/sysusers.d/bravokvm.conf)
 # kvmd-janus (WebRTC) and kvmd-media carry the H.264 stream (and audio).
 systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd nftables \
 	kvmd-bootconfig kvmd kvmd-pst kvmd-nginx kvmd-webterm kvmd-otg kvmd-nbd \
-	kvmd-janus kvmd-media >/dev/null
+	kvmd-janus kvmd-media bravokvm-status-led bravokvm-lcd bravokvm-lcd-htpasswd.path >/dev/null
 systemctl mask systemd-random-seed systemd-update-done man-db.service man-db.timer \
 	dirmngr@etc-pacman.d-gnupg.socket gpg-agent@etc-pacman.d-gnupg.socket \
 	gpg-agent-browser@etc-pacman.d-gnupg.socket gpg-agent-extra@etc-pacman.d-gnupg.socket \

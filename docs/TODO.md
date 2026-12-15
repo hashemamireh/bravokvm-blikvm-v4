@@ -49,10 +49,12 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 
   Findings 2026-12-06: the MS2131 has a USB audio interface, and `snd-usb-audio` binds it (ALSA card "USB2 Video"). But kvmd carries audio only over WebRTC (Janus), which needs the H.264 stream; with MJPEG only there is no audio path. So this waits on **P1 H.264** above. When that lands: point Janus's `acap` at `hw:Video,0` instead of the tc358743 default.
 
-- [ ] **P1 Board checks:**
-  - [ ] **RTC** (deferred 2026-12-06: a backup cell of the right size is on order): PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
-  - [ ] **LEDs:** they work.
-  - [ ] **Front-panel buttons** ("page" PI2, "backlight" PI1): both read as GPIO inputs, with the polarity and any debouncing they need, so the LCD daemon or other features can use them.
+- [x] **P1 Board checks:** all done (the last on 2026-12-15).
+  - [x] **RTC** (deferred 2026-12-06: a backup cell of the right size is on order): PCF8563 keeps time across power-off, and `hwclock` works. Seen 2026-12-06: after a reboot the clock starts at 2026-11-10 14:40 (a fallback) until network time syncs, First-boot TLS certificates and SSH keys get that date. Likely cause: the coin-cell holder is empty, so the RTC loses time whenever power is removed. To test, fit a cell, let network time set the clock, power off, and check the time at the next boot before the network is up (also check `CONFIG_RTC_HCTOSYS` and which device is `rtc0`).
+
+    Done 2026-12-15: the cause was not only the missing cell. `rtc0`, which sets the system clock at boot and is updated from NTP, was the SoC's own RTC (`sun6i-rtc`), which is not on the cell; the PCF8563 was `rtc1`. A DT alias now makes the PCF8563 `rtc0` (the SoC RTC stays enabled: it is also the 32 kHz clock source). With a cell fitted, it kept time to within 1 s across several minutes without power.
+  - [x] **LEDs:** they work. Done 2026-12-15: PC13 is the blue heartbeat LED inside, PI5 the green LED on the front (active low), now lit while kvmd runs (`bravokvm-status-led.service`). The other LEDs (green and red inside, red on the front) are power indicators, not on a GPIO. DT colours corrected.
+  - [x] **Front-panel buttons** ("page" PI2, "backlight" PI1): both read as GPIO inputs, with the polarity and any debouncing they need, so the LCD daemon or other features can use them. Done 2026-12-15: SW1 = PI1 (line 257), SW2 = PI2 (line 258); pulled down on the board, high while pressed, no bounce seen.
   - [x] **CPU:** DVFS scales. Done 2026-12-06: the H616 cpufreq driver is now built in (as a module nothing loaded it); 480–1320 MHz, `schedutil`, the CPU rail moves 1.02–1.10 V.
   - [x] **Thermal:** readings look sane (about 41 °C idle, 54 °C at full load on four cores). The DTS now maps the CPU zone's 70 °C trip to cpufreq cooling; the H616 dtsi had trips but no cooling map.
   - [x] **Watchdog:** active and fed by systemd: `RuntimeWatchdogSec=15s` (`etc/systemd/system.conf.d/watchdog.conf`); sunxi-wdt's maximum is 16 s.
@@ -64,7 +66,7 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 
   Done 2026-12-06: decided to disable it. UART1 is `disabled` in the DTS; no Bluetooth driver loads.
 
-- [ ] **P1 Front-panel LCD** (ST7789 240×240 on SPI1 via spidev; DC PI3, RST PI6, backlight PI4; buttons PI1/PI2). BliCube's daemon is closed, so this is a small daemon of our own. The page button cycles through screens. Candidate contents:
+- [x] **P1 Front-panel LCD** (ST7789 240×240 on SPI1 via spidev; DC PI3, RST PI6, backlight PI4; buttons PI1/PI2). BliCube's daemon is closed, so this is a small daemon of our own. The page button cycles through screens. Candidate contents:
   - hostname and IP addresses (Ethernet and Wi-Fi), link state
   - a QR code for `https://<ip>/` to open the UI on a phone
   - uptime
@@ -75,6 +77,8 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
   - more to be added
 
   Alternatively, a kernel `panel-mipi-dbi` / `st7789v` DRM driver with a console on it.
+
+  Done 2026-12-15: `/usr/lib/blikvm/lcd` (Python, Pillow) run by `bravokvm-lcd.service` as its own user `bravokvm-lcd` (groups spi, gpio, kvmd, kvmd-selfauth, like PiKVM's kvmd-oled). Screens: network (hostname, eth0/wlan0 state and address), QR code for `https://<ip>/`, system (uptime, CPU, temperature, memory, eth0 traffic), KVM (video, who is watching: WebRTC / MJPEG / VNC, target USB, keyboard and mouse). SW2 changes the screen, SW1 toggles the backlight. A red bar warns while the web UI password is admin/admin (a copy of `/etc/kvmd/htpasswd` through `LoadCredential=`; `bravokvm-lcd-htpasswd.path` restarts the display when the password changes). The panel is mounted turned 90°, so the image is counter-rotated in software; it needs display inversion. About 1% of one core. A WebRTC viewer stays listed for up to ~10 s after leaving (ustreamer's sink client timeout).
 - [ ] **P2 Open questions from PLAN.md:**
   - [ ] Is there SPI NOR flash on SPI0?
   - [ ] Is the chip an H616 or an H618?

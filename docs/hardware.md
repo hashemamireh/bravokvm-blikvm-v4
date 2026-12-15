@@ -22,16 +22,16 @@
 | USB0 OTG (to target) | — | — | peripheral only; HID and mass storage (CD/DVD) work |
 | USB1 VBUS enable | PC8 | 72 | |
 | HDMI capture MS2131 | USB1 port 1 | — | `/dev/v4l/by-path/platform-5200000.usb-usb-0:1:1.0-video-index0`, UVC MJPEG/YUYV; also a USB audio interface (ALSA card "USB2 Video") |
-| RTC PCF8563 (I2C1) | PI7, PI8 | — | address 0x51; no backup cell fitted, so it loses time without power |
+| RTC PCF8563 (I2C1) | PI7, PI8 | — | address 0x51; battery-backed (CR coin cell), so `rtc0` via a DT alias. Kept time to within 1 s across several minutes without power (2026-12-15). The SoC's own RTC (`rtc1`) loses time without power |
 | PMIC AXP313A (R_I2C) | PL0/PL1 | — | address 0x36; DCDC2 = CPU (0.9–1.1 V with DVFS, 480–1320 MHz), DCDC3 = 1.5 V (DDR3) |
-| LED heartbeat | PC13 | 77 | active high |
-| LED status | PI5 | 261 | active low |
-| LCD ST7789 240×240 (SPI1, spidev1.0) | PH6 CLK, PH7 MOSI, PH8 MISO, PH5 CS | — | |
+| LED heartbeat (blue, inside) | PC13 | 77 | active high |
+| LED status (green, front) | PI5 | 261 | active low; lit while kvmd runs. The other LEDs (green and red inside, red on the front) are power indicators, not on a GPIO |
+| LCD ST7789 240×240 (SPI1, `/dev/spidev0.0`) | PH6 CLK, PH7 MOSI, PH8 MISO, PH5 CS | — | SPI mode 0, 16 MHz; needs inversion (INVON); mounted turned 90°, so `/usr/lib/blikvm/lcd` counter-rotates the image |
 | LCD DC | PI3 | 259 | |
 | LCD reset | PI6 | 262 | |
 | LCD backlight | PI4 | 260 | |
-| Button "page" | PI2 | 258 | measured by BliCube |
-| Button "backlight" | PI1 | 257 | measured by BliCube |
+| Button SW2 ("page") | PI2 | 258 | pulled down on the board; high while pressed; no bounce seen (2026-12-15) |
+| Button SW1 ("backlight") | PI1 | 257 | pulled down on the board; high while pressed; no bounce seen (2026-12-15) |
 | ATX power button (out) | PH4 | 228 | from 2.x, **unverified** (no ATX PC to test with) |
 | ATX reset button (out) | PI16 | 272 | from 2.x, **unverified** (no ATX PC to test with) |
 | ATX power LED (in) | PH10 | 234 | from 2.x, **unverified** (no ATX PC to test with) |

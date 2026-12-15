@@ -36,7 +36,7 @@ echo "board: $(cat /proc/device-tree/model | tr -d '\0'), $profile image $(sed -
 failed=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')
 [ -z "$failed" ] && pass "no failed units" || fail "failed units: $failed"
 
-for u in kvmd kvmd-otg kvmd-nginx kvmd-webterm kvmd-pst kvmd-nbd kvmd-janus kvmd-media nftables sshd systemd-networkd systemd-resolved systemd-timesyncd; do
+for u in kvmd kvmd-otg kvmd-nginx kvmd-webterm kvmd-pst kvmd-nbd kvmd-janus kvmd-media bravokvm-lcd bravokvm-status-led nftables sshd systemd-networkd systemd-resolved systemd-timesyncd; do
 	systemctl cat "$u" >/dev/null 2>&1 || continue
 	state=$(systemctl is-active "$u")
 	restarts=$(systemctl show -p NRestarts --value "$u")
@@ -44,7 +44,7 @@ for u in kvmd kvmd-otg kvmd-nginx kvmd-webterm kvmd-pst kvmd-nbd kvmd-janus kvmd
 	elif [ "${restarts:-0}" -gt 0 ]; then fail "$u restarted $restarts times since boot"
 	fi
 done
-pass "services checked: kvmd, otg, nginx, webterm, pst, nbd, janus, media, firewall, sshd, network, resolver, time"
+pass "services checked: kvmd, otg, nginx, webterm, pst, nbd, janus, media, LCD, status LED, firewall, sshd, network, resolver, time"
 
 lockdown=$(grep -o '\[[a-z]*\]' /sys/kernel/security/lockdown | tr -d '[]')
 case $profile/$lockdown in
@@ -72,6 +72,9 @@ if [ -c /dev/sun50i-ve ] && [ "$(stat -c %G:%a /dev/sun50i-ve)" = kvmd:660 ]; th
 else
 	fail "video engine: no /dev/sun50i-ve or wrong owner (${ve:-no probe line})"
 fi
+[ "$(cat /sys/class/rtc/rtc0/name 2>/dev/null)" = "rtc-pcf8563 1-0051" ] \
+	&& pass "RTC: rtc0 is the battery-backed PCF8563 ($(cat /sys/class/rtc/rtc0/date) $(cat /sys/class/rtc/rtc0/time))" \
+	|| fail "RTC: rtc0 is not the PCF8563 ($(cat /sys/class/rtc/rtc0/name 2>/dev/null))"
 enc=$(v4l2-ctl -d /dev/video11 --info 2>/dev/null | sed -n 's/.*Card type *: //p')
 [ "$enc" = "sun50i-ve H.264 encoder" ] && pass "H.264 encoder: /dev/video11" \
 	|| fail "H.264 encoder: /dev/video11 missing or not the video engine (${enc:-no device})"

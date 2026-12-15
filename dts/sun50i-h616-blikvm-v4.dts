@@ -27,6 +27,14 @@
 		ethernet0 = &emac1;
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
+		/*
+		 * The PCF8563 is the clock the coin cell keeps running; the
+		 * SoC's RTC loses the time when power is removed. As rtc0 it
+		 * sets the system clock at boot (RTC_HCTOSYS) and is updated
+		 * from NTP (RTC_SYSTOHC).
+		 */
+		rtc0 = &pcf8563;
+		rtc1 = &rtc;
 		serial0 = &uart0;
 		serial1 = &uart1;
 	};
@@ -39,15 +47,22 @@
 	leds {
 		compatible = "gpio-leds";
 
+		/* Inside the case, blue. Checked on the board 2026-12-15. */
 		led-0 {
 			function = LED_FUNCTION_HEARTBEAT;
-			color = <LED_COLOR_ID_RED>;
+			color = <LED_COLOR_ID_BLUE>;
 			gpios = <&pio 2 13 GPIO_ACTIVE_HIGH>; /* PC13 */
 			linux,default-trigger = "heartbeat";
 		};
 
+		/*
+		 * The green LED on the front. Lit while kvmd runs
+		 * (bravokvm-status-led.service). The other LEDs (green and red
+		 * inside, red outside) are power indicators, not on a GPIO.
+		 */
 		led-1 {
 			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_GREEN>;
 			gpios = <&pio 8 5 GPIO_ACTIVE_LOW>; /* PI5 */
 			default-state = "off";
 		};
@@ -264,7 +279,7 @@
 	pinctrl-0 = <&i2c1_pi_pins>;
 	status = "okay";
 
-	rtc@51 {
+	pcf8563: rtc@51 {
 		compatible = "nxp,pcf8563";
 		reg = <0x51>;
 	};

@@ -65,6 +65,7 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (now: ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
+| `rootfs/overlay/usr/lib/blikvm/lcd` | Front-panel display: addresses, QR code for the web UI, system and KVM state (`bravokvm-lcd.service`) |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
 | `reference/vendor-v3.1.0/` | Device trees decompiled from BliCube's v3.1.0 image, for comparison |
 

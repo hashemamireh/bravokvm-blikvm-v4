@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""bravoKVM front-panel display for the BliKVM v4.
+
+The 240x240 ST7789 LCD sits on SPI1 (/dev/spidev0.0); its data/command,
+reset and backlight lines are GPIOs of the main pin controller
+(/dev/kvmd-gpio): DC = PI3, reset = PI6, backlight = PI4. SW2 (PI2) shows the
+next screen, SW1 (PI1) turns the backlight off and on. Both buttons are
+pulled down on the board and read high while pressed.
+
+Screens: network (hostname, addresses), a QR code that opens the web UI,
+system (uptime, CPU, temperature, memory, network traffic) and KVM (video,
+USB target, keyboard and mouse). Every screen shows a red warning while the
+web UI still has the default password admin/admin.
+
+Run by bravokvm-lcd.service as the bravokvm-lcd user: groups spi and gpio,
+and kvmd-selfauth so kvmd's API socket answers without a login (as for
+PiKVM's kvmd-oled).
+"""
+
+import fcntl
+import glob
+import json
+import os
+import signal
+import socket
+import struct
+import time
+
+import gpiod
+import qrcode
+from gpiod.line import Bias, Direction, Edge, Value
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+SPI_DEV = "/dev/spidev0.0"
+GPIO_CHIP = "/dev/kvmd-gpio"
+LINE_SW1, LINE_SW2, LINE_DC, LINE_BL, LINE_RST = 257, 258, 259, 260, 262
+SPI_HZ = 16_000_000
+W = H = 240
+REFRESH_S = 2.0
+KVMD_SOCK = "/run/kvmd/kvmd.sock"
+# kvmd's password file is owner-only; systemd gives us a copy (LoadCredential).
+HTPASSWD = os.path.join(os.environ.get("CREDENTIALS_DIRECTORY", "/etc/kvmd"), "htpasswd")
+
+SPI_IOC_WR_MODE = 0x40016B01
+SPI_IOC_WR_MAX_SPEED_HZ = 0x40046B04
+
+FG = (235, 235, 235)
+DIM = (140, 140, 140)
+ACCENT = (80, 170, 255)
+WARN_BG = (200, 30, 30)
+
+
+class Panel:
+    """The ST7789 through spidev, with its control lines."""
+
+    def __init__(self) -> None:
+        self.spi = open(SPI_DEV, "r+b", buffering=0)
+        fcntl.ioctl(self.spi, SPI_IOC_WR_MODE, struct.pack("B", 0))
+        fcntl.ioctl(self.spi, SPI_IOC_WR_MAX_SPEED_HZ, struct.pack("I", SPI_HZ))
+        out = gpiod.LineSettings(direction=Direction.OUTPUT, output_value=Value.INACTIVE)
+        button = gpiod.LineSettings(direction=Direction.INPUT, edge_detection=Edge.RISING,
+                                    bias=Bias.DISABLED)
+        self.lines = gpiod.request_lines(GPIO_CHIP, consumer="bravokvm-lcd", config={
+            (LINE_DC, LINE_BL, LINE_RST): out,
+            (LINE_SW1, LINE_SW2): button,
+        })
+        self.last = b""
+        self.backlight = False
+
+    def _set(self, line: int, on: bool) -> None:
+        self.lines.set_value(line, Value.ACTIVE if on else Value.INACTIVE)
+
+    def _write(self, data: bytes) -> None:
+        for i in range(0, len(data), 4096):  # spidev's default bufsiz
+            self.spi.write(data[i:i + 4096])
+
+    def _cmd(self, c: int, data: bytes = b"") -> None:
+        self._set(LINE_DC, False)
+        self._write(bytes([c]))
+        if data:
+            self._set(LINE_DC, True)
+            self._write(data)
+
+    def init(self) -> None:
+        self._set(LINE_RST, True)
+        time.sleep(0.01)
+        self._set(LINE_RST, False)
+        time.sleep(0.02)
+        self._set(LINE_RST, True)
+        time.sleep(0.15)
+        self._cmd(0x01)          # SWRESET
+        time.sleep(0.15)
+        self._cmd(0x11)          # SLPOUT
+        time.sleep(0.12)
+        self._cmd(0x3A, b"\x55") # COLMOD: RGB565
+        self._cmd(0x36, b"\x00") # MADCTL
+        self._cmd(0x21)          # INVON: this panel needs inversion
+        self._cmd(0x13)          # NORON
+        self._cmd(0x29)          # DISPON
+        self.last = b""
+
+    def show(self, img: Image.Image) -> None:
+        # The panel is mounted turned 90 degrees: counter-rotate.
+        img = img.transpose(Image.Transpose.ROTATE_90)
+        r, g, b = img.split()
+        # RGB565, big-endian, built from 8-bit planes with disjoint bits.
+        hi = ImageChops.add(r.point(lambda v: v & 0xF8), g.point(lambda v: v >> 5))
+        lo = ImageChops.add(g.point(lambda v: (v << 3) & 0xE0), b.point(lambda v: v >> 3))
+        data = Image.merge("LA", (hi, lo)).tobytes()
+        if data == self.last:
+            return
+        self._cmd(0x2A, struct.pack(">HH", 0, W - 1))
+        self._cmd(0x2B, struct.pack(">HH", 0, H - 1))
+        self._cmd(0x2C, data)
+        self.last = data
+
+    def set_backlight(self, on: bool) -> None:
+        self.backlight = on
+        self._set(LINE_BL, on)
+
+    def wait_button(self, timeout: float) -> list[int]:
+        if not self.lines.wait_edge_events(timeout):
+            return []
+        return [ev.line_offset for ev in self.lines.read_edge_events()]
+
+    def off(self) -> None:
+        self.set_backlight(False)
+        self._cmd(0x28)          # DISPOFF
+        self._cmd(0x10)          # SLPIN
+
+
+# --- data -----------------------------------------------------------------
+
+def read(path: str, default: str = "") -> str:
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def addresses() -> list[tuple[str, str, str]]:
+    """(interface, IPv4 address, state) of eth0 and wlan0."""
+    result = []
+    for name in ("eth0", "wlan0"):
+        if not os.path.exists(f"/sys/class/net/{name}"):
+            continue
+        ip = ""
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            ip = socket.inet_ntoa(fcntl.ioctl(
+                s.fileno(), 0x8915, struct.pack("256s", name.encode()))[20:24])  # SIOCGIFADDR
+            s.close()
+        except OSError:
+            pass
+        state = read(f"/sys/class/net/{name}/operstate", "?")
+        speed = read(f"/sys/class/net/{name}/speed") if name == "eth0" and state == "up" else ""
+        if speed and speed.lstrip("-").isdigit() and int(speed) > 0:
+            state = f"{speed} Mb/s"
+        result.append((name, ip, state))
+    return result
+
+
+def primary_ip() -> str:
+    for _, ip, _ in addresses():
+        if ip:
+            return ip
+    return ""
+
+
+def default_password() -> bool:
+    try:
+        from passlib.apache import HtpasswdFile
+        return bool(HtpasswdFile(HTPASSWD).check_password("admin", "admin"))
+    except Exception:
+        return False
+
+
+def kvmd_api(path: str) -> dict:
+    """GET from kvmd's local API socket (no login needed there)."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(KVMD_SOCK)
+        s.sendall(f"GET /{path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode())
+        data = b""
+        while chunk := s.recv(65536):
+            data += chunk
+    finally:
+        s.close()
+    return json.loads(data.split(b"\r\n\r\n", 1)[1])["result"]
+
+
+class Rates:
+    """CPU use and eth0 throughput between two calls."""
+
+    def __init__(self) -> None:
+        self.prev = None
+
+    def sample(self) -> tuple[float, float, float]:
+        fields = [int(x) for x in read("/proc/stat").splitlines()[0].split()[1:]]
+        idle, total = fields[3] + fields[4], sum(fields)
+        rx = int(read("/sys/class/net/eth0/statistics/rx_bytes", "0"))
+        tx = int(read("/sys/class/net/eth0/statistics/tx_bytes", "0"))
+        now = time.monotonic()
+        cur = (now, idle, total, rx, tx)
+        cpu = rx_rate = tx_rate = 0.0
+        if self.prev:
+            t0, idle0, total0, rx0, tx0 = self.prev
+            if total > total0:
+                cpu = 100.0 * (1 - (idle - idle0) / (total - total0))
+            dt = max(now - t0, 0.001)
+            rx_rate, tx_rate = (rx - rx0) / dt, (tx - tx0) / dt
+        self.prev = cur
+        return cpu, rx_rate, tx_rate
+
+
+def human_rate(bps: float) -> str:
+    bits = bps * 8
+    for unit in ("b/s", "kb/s", "Mb/s"):
+        if bits < 1000:
+            return f"{bits:.0f} {unit}"
+        bits /= 1000
+    return f"{bits:.1f} Gb/s"
+
+
+def uptime() -> str:
+    secs = int(float(read("/proc/uptime", "0").split()[0]))
+    d, secs = divmod(secs, 86400)
+    h, secs = divmod(secs, 3600)
+    return f"{d}d {h}h {secs // 60}m" if d else f"{h}h {secs // 60}m"
+
+
+# --- screens ----------------------------------------------------------------
+
+class Screens:
+    NAMES = ("network", "qr", "system", "kvm")
+
+    def __init__(self) -> None:
+        self.big = ImageFont.load_default(size=26)
+        self.mid = ImageFont.load_default(size=20)
+        self.small = ImageFont.load_default(size=16)
+        self.rates = Rates()
+        self.rates.sample()
+        self.warn_checked = 0.0
+        self.warn = False
+
+    def _canvas(self, title: str) -> tuple[Image.Image, ImageDraw.ImageDraw, int]:
+        img = Image.new("RGB", (W, H))
+        d = ImageDraw.Draw(img)
+        d.text((10, 8), title, fill=ACCENT, font=self.mid)
+        d.line((10, 34, W - 10, 34), fill=DIM)
+        return img, d, 44
+
+    def _footer(self, img: Image.Image, d: ImageDraw.ImageDraw, index: int) -> None:
+        now = time.monotonic()
+        if now - self.warn_checked > 30:
+            self.warn = default_password()
+            self.warn_checked = now
+        if self.warn:
+            d.rectangle((0, H - 30, W, H), fill=WARN_BG)
+            d.text((W // 2, H - 15), "Default password!", fill=(255, 255, 255),
+                   font=self.small, anchor="mm")
+        else:
+            dots = len(self.NAMES)
+            for i in range(dots):
+                x = W // 2 + (i - (dots - 1) / 2) * 14
+                fill = FG if i == index else (70, 70, 70)
+                d.ellipse((x - 3, H - 14, x + 3, H - 8), fill=fill)
+
+    def render(self, index: int) -> Image.Image:
+        name = self.NAMES[index]
+        img = getattr(self, "_" + name)()
+        self._footer(img, ImageDraw.Draw(img), index)
+        return img
+
+    def _network(self) -> Image.Image:
+        img, d, y = self._canvas("bravoKVM")
+        d.text((10, y), socket.gethostname(), fill=FG, font=self.big)
+        y += 40
+        for name, ip, state in addresses():
+            d.text((10, y), name, fill=DIM, font=self.small)
+            d.text((80, y), state, fill=DIM, font=self.small)
+            d.text((10, y + 20), ip or "no address", fill=FG if ip else DIM, font=self.mid)
+            y += 52
+        return img
+
+    def _qr(self) -> Image.Image:
+        img, d, y = self._canvas("Open the web UI")
+        ip = primary_ip()
+        if not ip:
+            d.text((10, y + 40), "No network address", fill=DIM, font=self.mid)
+            return img
+        url = f"https://{ip}/"
+        qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr.add_data(url)
+        qr.make(fit=True)
+        code = qr.make_image(fill_color="black", back_color="white").get_image().convert("RGB")
+        size = H - y - 60
+        code = code.resize((size, size), Image.Resampling.NEAREST)
+        img.paste(code, ((W - size) // 2, y))
+        d.text((W // 2, y + size + 14), url, fill=FG, font=self.small, anchor="mm")
+        return img
+
+    def _system(self) -> Image.Image:
+        img, d, y = self._canvas("System")
+        cpu, rx, tx = self.rates.sample()
+        temp = int(read("/sys/class/thermal/thermal_zone0/temp", "0")) / 1000
+        mem = {}
+        for line in read("/proc/meminfo").splitlines():
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0])
+        used = (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) // 1024
+        rows = (
+            ("Uptime", uptime()),
+            ("CPU", f"{cpu:.0f}%  load {read('/proc/loadavg').split()[0]}"),
+            ("Temp", f"{temp:.0f} °C"),
+            ("Memory", f"{used} / {mem.get('MemTotal', 0) // 1024} MB"),
+            ("eth0 in", human_rate(rx)),
+            ("eth0 out", human_rate(tx)),
+        )
+        for k, v in rows:
+            d.text((10, y), k, fill=DIM, font=self.small)
+            d.text((95, y), v, fill=FG, font=self.small)
+            y += 26
+        return img
+
+    def _kvm(self) -> Image.Image:
+        img, d, y = self._canvas("KVM")
+        try:
+            streamer = kvmd_api("streamer").get("streamer")
+            hid = kvmd_api("hid")
+        except Exception:
+            d.text((10, y), "kvmd not answering", fill=DIM, font=self.mid)
+            return img
+        # ustreamer runs only while someone watches. It counts MJPEG (HTTP)
+        # clients; for its sinks it only says whether they have readers:
+        # H.264 is read by Janus (WebRTC), JPEG by kvmd-vnc.
+        watching = []
+        if streamer and streamer.get("source"):
+            src = streamer["source"]
+            res = src.get("resolution", {})
+            video = (f"{res.get('width')}x{res.get('height')}" if src.get("online")
+                     else "no signal")
+            mjpeg = streamer.get("stream", {}).get("clients", 0)
+            sinks = streamer.get("sinks", {})
+            if sinks.get("h264", {}).get("has_clients"):
+                watching.append("WebRTC")
+            if mjpeg:
+                watching.append(f"{mjpeg} MJPEG")
+            if sinks.get("jpeg", {}).get("has_clients"):
+                watching.append("VNC")
+        else:
+            video = "idle"
+        udc = [read(p) for p in glob.glob("/sys/class/udc/*/state")]
+        target = "connected" if "configured" in udc else "not connected"
+        offline = [n for n in ("keyboard", "mouse") if not hid.get(n, {}).get("online")]
+        rows = (
+            ("Video", video),
+            ("Watching", " + ".join(watching) or "nobody"),
+            ("Target USB", target),
+            ("Keyboard, mouse", ", ".join(offline) + " offline" if offline else "online"),
+        )
+        for k, v in rows:
+            d.text((10, y), k, fill=DIM, font=self.small)
+            d.text((10, y + 18), v, fill=FG, font=self.mid)
+            y += 44
+        return img
+
+
+def main() -> None:
+    panel = Panel()
+    panel.init()
+    screens = Screens()
+    stop = False
+
+    def on_signal(*_: object) -> None:
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    index = 0
+    panel.show(screens.render(index))
+    panel.set_backlight(True)
+    next_refresh = time.monotonic() + REFRESH_S
+    try:
+        while not stop:
+            pressed = panel.wait_button(max(next_refresh - time.monotonic(), 0.05))
+            if LINE_SW1 in pressed:
+                panel.set_backlight(not panel.backlight)
+            if LINE_SW2 in pressed:
+                if not panel.backlight:
+                    panel.set_backlight(True)
+                else:
+                    index = (index + 1) % len(Screens.NAMES)
+                next_refresh = 0.0
+            if time.monotonic() >= next_refresh:
+                if panel.backlight:
+                    panel.show(screens.render(index))
+                next_refresh = time.monotonic() + REFRESH_S
+    finally:
+        panel.off()
+
+
+if __name__ == "__main__":
+    main()
