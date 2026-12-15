@@ -52,7 +52,7 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `patches/linux/` | Kernel patches applied by `build-kernel.sh`: the H616 EPHY clock fix and PiKVM's USB-gadget patches (see its README) |
 | `scripts/install-kernel.sh` | Swap a rebuilt kernel, DTB and modules into the existing rootfs, then run `build-image.sh` |
 | `scripts/check-dts.sh` | Compile the DTS against a Linux source tree |
-| `scripts/smoke-test.sh` | Checks a running board over SSH: services, API, USB keyboard/mouse and storage, video, Ethernet, CPU and watchdog |
+| `scripts/smoke-test.sh` | Checks a running board over SSH: services, API, USB keyboard/mouse and storage, video, video engine, Ethernet, CPU and watchdog |
 | `docs/securing.md`, `docs/update-runbook.md`, `SECURITY.md` | Hardening a device; taking in upstream updates; reporting vulnerabilities |
 | `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
 | `local/` | Gitignored per-developer settings for dev images: `local/pikvm.txt` (e.g. Wi-Fi credentials), `local/authorized_keys` (SSH public keys) |
@@ -62,6 +62,7 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |
+| `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
 | `reference/vendor-v3.1.0/` | Device trees decompiled from BliCube's v3.1.0 image, for comparison |

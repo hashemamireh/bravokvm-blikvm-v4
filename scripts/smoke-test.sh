@@ -64,6 +64,14 @@ else
 fi
 wd=$(systemctl show -p RuntimeWatchdogUSec --value)
 [ "$wd" != 0 ] && [ -e /dev/watchdog0 ] && pass "hardware watchdog fed by systemd ($wd)" || fail "watchdog not in use"
+# The driver only probes behind the IOMMU (patch 0126), so the device node
+# existing means the IOMMU is on.
+ve=$(dmesg | grep -m1 -E 'sun50i-ve .*(IOMMU|refusing)' | sed 's/^\[[^]]*\] //')
+if [ -c /dev/sun50i-ve ] && [ "$(stat -c %G:%a /dev/sun50i-ve)" = kvmd:660 ]; then
+	pass "video engine: /dev/sun50i-ve (kvmd, 0660), ${ve:-probe line not in dmesg}"
+else
+	fail "video engine: no /dev/sun50i-ve or wrong owner (${ve:-no probe line})"
+fi
 
 # --- kvmd ----------------------------------------------------------------------
 if info=$(api "info?fields=health") && [ "$(echo "$info" | json "r['health']['throttling']['raw_flags']" 2>/dev/null)" = 0 ]; then

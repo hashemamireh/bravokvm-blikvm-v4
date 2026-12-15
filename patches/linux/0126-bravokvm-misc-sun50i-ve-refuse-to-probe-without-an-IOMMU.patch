@@ -1,0 +1,44 @@
+From 0ce0b16698d411f3a9cb43d27e8c36f11812dfb2 Mon Sep 17 00:00:00 2001
+From: Hashem Amireh <30195447+hashemamireh@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 01:06:24 -0500
+Subject: [PATCH 13/13] misc: sun50i-ve: refuse to probe without an IOMMU
+
+The video engine reads and writes memory through addresses in its
+registers. Behind the H616 IOMMU it reaches only this driver's buffers;
+without it, a driver bug or an engine fault could reach any memory. The
+driver used to run anyway and only log "IOMMU off". Fail the probe instead,
+so a kernel without CONFIG_SUN50I_IOMMU leaves the engine unused.
+---
+ drivers/misc/sun50i-ve/sun50i_ve.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve.c b/drivers/misc/sun50i-ve/sun50i_ve.c
+index 87acc152f..619458562 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve.c
++++ b/drivers/misc/sun50i-ve/sun50i_ve.c
+@@ -678,6 +678,16 @@ static int ve_probe(struct platform_device *pdev)
+ 	if (IS_ERR(ve->rstc))
+ 		return dev_err_probe(dev, PTR_ERR(ve->rstc), "reset\n");
+ 
++	/*
++	 * Without the IOMMU the engine reaches all of memory through the
++	 * addresses in its registers, so a fault in this driver or in the
++	 * engine could read or overwrite anything. Do not run it then.
++	 */
++	if (!device_iommu_mapped(dev))
++		return dev_err_probe(dev, -ENODEV,
++				     "not behind an IOMMU, refusing to run the engine\n");
++	ve->iommu = true;
++
+ 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "DMA mask\n");
+@@ -717,8 +727,6 @@ static int ve_probe(struct platform_device *pdev)
+ 	ve->hw_id[1] = ve_read(ve, VE_ENC_ID);
+ 	ve_power_off(ve);
+ 
+-	ve->iommu = device_iommu_mapped(dev);
+-
+ 	ve->misc.minor = MISC_DYNAMIC_MINOR;
+ 	ve->misc.name = "sun50i-ve";
+ 	ve->misc.fops = &ve_fops;
