@@ -37,12 +37,13 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 - [ ] **P1 H.264** (promoted from P2 on 2026-12-06). It brings lower bandwidth (MJPEG at 1080p is roughly 10–50 Mbps), PiKVM's WebRTC video mode, and HDMI audio, which kvmd only carries alongside H.264. The MS2131 outputs only MJPEG and YUYV, so the H616's video engine has to encode. Options weighed (in the H.264 session, 2026-12-06):
   - **Software encoding on the CPU:** ruled out (four A53 cores; ustreamer cannot encode in software).
   - **Mainline Cedrus encoding:** ruled out for now: decode only, encoder work has no timeline.
-  - **Allwinner's closed Cedar libraries:** acceptable in principle (not everything has to be open), but no shortcut: they need Allwinner's out-of-tree `cedar_ve` kernel driver ported to v7.4, glue to feed ustreamer, and they let userspace program an engine that has no IOMMU in front of it (it reads and writes any address in its registers).
+  - **Allwinner's closed Cedar libraries:** acceptable in principle (not everything has to be open), but no shortcut: they need Allwinner's out-of-tree `cedar_ve` kernel driver ported to v7.4, glue to feed ustreamer, and that driver lets userspace give the engine raw memory addresses without the IOMMU, so it can read and write any memory. BliCube's closed 3.x firmware is the only H.264 the v4 has ever had (no open BliKVM release did it; see `docs/h264.md`).
   - **Plan: RedDragon's open driver plus a standard V4L2 encoder interface.** USA-RedDragon/blikvm's `sun50i-ve` kernel patches (0012–0025; the encoder, about 1,400 lines, from woffko/Hardened-BliKVM; GPL-2.0-only) decode MJPEG and encode H.264 on the video engine, and only the driver chooses register values and addresses. We wrap it as a V4L2 memory-to-memory device (MJPEG in, H.264 out), like the Raspberry Pi's codec, so ustreamer, Janus and kvmd's WebRTC work unchanged. Steps:
     1. ~~Review the patches~~: done 2026-12-14, see `docs/h264.md`. GPL-2.0-only throughout; the engine is behind the IOMMU (which our kernel must enable); the patches apply to v7.4. Found: ustreamer decodes MJPEG on the CPU before encoding, so our V4L2 device takes MJPEG in, and ustreamer needs a small patch; the V4L2 layer must also write H.264 headers and do rate control.
     2. Import them into `patches/linux/` and check the engine on the board with RedDragon's own test path.
-    3. Write the V4L2 M2M layer (formats, buffers, bitrate and GOP controls, SPS/PPS), and test it with `v4l2-ctl` and GStreamer.
-    4. Point ustreamer at it (`--h264-sink`, M2M encoder path) and enable Janus; then HDMI audio (below).
+    3. Benchmark before writing more code: BliCube's 3.x on the vendor card, then RedDragon's driver, same source, 1080p and a fixed bitrate (e.g. 8 Mbps): latency, CPU use, picture quality. If RedDragon's is clearly worse, reconsider the closed libraries.
+    4. Write the V4L2 M2M layer (formats, buffers, bitrate and GOP controls, SPS/PPS), and test it with `v4l2-ctl` and GStreamer.
+    5. Point ustreamer at it (`--h264-sink`, M2M encoder path) and enable Janus; then HDMI audio (below).
   - The first release can ship with MJPEG regardless.
 - [ ] **P1 HDMI audio.** Does the MS2131 expose a UAC device, and does kvmd's audio path work? Needs `SND_USB_AUDIO`.
 
