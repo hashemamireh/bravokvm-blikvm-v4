@@ -20,7 +20,8 @@ What stays, on purpose:
   - copyright and licence headers
   - the mDNS service type _pikvm._tcp, which PiKVM's apps look for
 The USB device and drive names come from otg.manufacturer and otg.product in
-rootfs/overlay/usr/lib/kvmd/main.yaml.
+packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml.
+On devices, the platform package's pacman hook reruns this after kvmd updates.
 
 These are changes to GPL-3.0 files, so every changed file gets a notice saying
 so (GPL-3.0 section 5a).

@@ -197,7 +197,7 @@ Not legal advice: verify before release.
   - `dts/*.dts`: **GPL-2.0-or-later** only (decided 2026-12-05). MIT can be granted on request. Nothing on our path (U-Boot, TF-A, Armbian) needs a permissive device tree.
   - `patches/linux/*`: GPL-2.0, as part of the kernel, including our own 0040. They cannot be relicensed.
   - `reference/vendor-v3.1.0/*`: decompiled from BliCube's GPL-2.0 kernel and U-Boot.
-  - `rootfs/overlay/usr/lib/kvmd/main.yaml`: derived from PiKVM's GPL-3.0 config. It stays GPL-3.0-or-later, which combines with AGPL-3.0 (section 13 of each).
+  - `packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml`: derived from PiKVM's GPL-3.0 config. It stays GPL-3.0-or-later, which combines with AGPL-3.0 (section 13 of each).
   - `configs/u-boot/*`: GPL-2.0-or-later, like U-Boot. `configs/linux/*`: GPL-2.0, like the kernel.
 
   Done 2026-12-05: `REUSE.toml` and `LICENSES/`; `reuse lint` passes (REUSE 3.3). The copyright holder is written as "bravoKVM contributors" (renamed from "blikvm-v4-open contributors" 2026-12-06).
@@ -242,7 +242,7 @@ Not legal advice: verify before release.
 
 ## 6. Maintenance
 
-- [ ] **P1 Ship our parts as pacman packages in our own signed repo.** For example:
+- [x] **P1 Ship our parts as pacman packages in our own signed repo.** For example:
   - `linux-blikvm-v4` (Image, DTB, modules)
   - `uboot-blikvm-v4`
   - `kvmd-platform-blikvm-v4` (main.yaml, udev rules, overlay files)
@@ -251,8 +251,17 @@ Not legal advice: verify before release.
 
   Decided 2026-12-06: the repo is hosted on **GitHub Releases** (pacman reads a release's assets as a repo: the database and the packages). Packages and the database are signed with a **project key** whose signing subkey is a GitHub Actions secret (`PACKAGES_SIGNING_KEY`, with `PACKAGES_SIGNING_KEY_PASSPHRASE`); the certify-only primary key stays offline with the maintainer. The public key goes in the repo and into the image's pacman keyring, pinned by fingerprint in `versions.env`.
 
-  Key created 2026-12-14 and built into the image the same day (`BRAVOKVM_KEY_FPR`; `build-rootfs.sh` imports and trusts it, the release check fails without it): "bravoKVM packages", primary `294B22283CAC56F1666F809B871928224C8485AA` (certify only, kept offline), signing subkey `43B978F73D6BA2F73632A4AD42B6D4B199560C83` (expires 2028-12-14; extend it from the primary before then). Both secrets are set on GitHub. Still to do: add our repo to the image's `pacman.conf` once it exists.
-- [ ] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
+  Key created 2026-12-14 and built into the image the same day (`BRAVOKVM_KEY_FPR`; `build-rootfs.sh` imports and trusts it, the release check fails without it): "bravoKVM packages", primary `294B22283CAC56F1666F809B871928224C8485AA` (certify only, kept offline), signing subkey `43B978F73D6BA2F73632A4AD42B6D4B199560C83` (expires 2028-12-14; extend it from the primary before then). Both secrets are set on GitHub.
+
+  Done 2026-12-15 (`docs/update-runbook.md`, "How updates reach devices"):
+  - **Packages:** `linux-blikvm-v4` (Image, DTB, signed modules, `extlinux.conf`) and `kvmd-platform-blikvm-v4` (everything of ours that was in `rootfs/overlay/`), next to `ustreamer`. Versions count the commits that changed them, so every committed change is a newer package. `rootfs/overlay/` keeps only our versions of other packages' configuration.
+  - **Repo:** `[bravokvm]`, the assets of the GitHub release `packages`, replaces `[pikvm]` in the image's `pacman.conf` (`SigLevel = Required`). `build-repo.sh` stages it, `repo-index.sh` signs and indexes it, `repo-publish.sh` uploads it. GitHub renames asset names with `:` or `+`, so files carry the same safe name everywhere (`asset_name`).
+  - **Found on the way:** the image build had been losing our Janus audio config (kvmd's package install replaced it; only the dev board's hand-edited copy had it). The overlay is now laid after the packages, and the release check and smoke test check it. Also, a kvmd update would have brought PiKVM's branding back: the platform package's pacman hook reruns `rebrand.py` after kvmd and pikvm-os-ro updates.
+  - **Not packaged:** U-Boot. Writing the bootloader is the one update that can leave a board unbootable, and it rarely changes; a new image covers it.
+  - **Still to do:** the first publish (upload the current lock's snapshot, push, test the CI image on the board, run the publish workflow).
+- [x] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
+
+  Done 2026-12-15: the repo carries PiKVM's packages at the versions `rootfs/packages.lock` pins, with PiKVM's signatures, and devices no longer use PiKVM's repo. A new lock comes from the nightly build as a pull request; the image of that build is tested on a board before merging, and the publish workflow publishes only a build run that was tested. Arch Linux ARM's packages stay live, as on PiKVM; a Python bump there that PiKVM's packages need a rebuild for would show up as a failed nightly build.
 - [x] **P1 Smoke test script, run over SSH:**
   - all services active, with no restarts
   - `/api/info` OK
@@ -263,7 +272,9 @@ Not legal advice: verify before release.
 
   Done 2026-12-06: `scripts/smoke-test.sh <host>`; also checks failed units, restarts, lockdown, firewall, clock, cpufreq, watchdog and throttling. Passes on the dev card.
 
-- [ ] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early. GitHub's free arm64 runners (`ubuntu-24.04-arm`) serve public repos; Actions is on by default, and workflows ask for `contents: write` themselves to publish releases.
+- [x] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early. GitHub's free arm64 runners (`ubuntu-24.04-arm`) serve public repos; Actions is on by default, and workflows ask for `contents: write` themselves to publish releases.
+
+  Done 2026-12-15, not yet run on GitHub: `build.yml` (each push and pull request: everything, from the pinned lock, with the image and the staged repo as artifacts), `nightly.yml` (the same with that day's packages; proposes the new lock when a PiKVM package changed), `publish.yml` (by hand: signs and publishes a tested build run's packages, in an archlinux container for `repo-add`). `scripts/ci-build.sh` is the sequence; `scripts/snapshot.sh` keeps each lock's files in a `snapshot-<id>` release, since Arch Linux ARM drops old packages. Actions are pinned by commit. The module signing key is now made fresh by each CI kernel build (§4's ephemeral key).
 - [x] **P1 Update runbook:**
   - **kvmd:**
     - Diff PiKVM's platform configs (`v2-hdmiusb-rpi4.yaml`) and `linux-rpi-pikvm` patches since the last sync.

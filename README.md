@@ -44,13 +44,15 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `dts/sun50i-h616-blikvm-v4.dts` | Board device tree for mainline Linux v7.4+ |
 | `configs/u-boot/blikvm_v4_defconfig` | U-Boot board config (H616, DDR3, AXP313A, microSD only) |
 | `configs/linux/blikvm-v4.config` | Kernel config fragment merged onto arm64 `defconfig` |
-| `rootfs/overlay/` | Files laid over Arch Linux ARM: v4 kvmd platform (`usr/lib/kvmd/main.yaml`, udev rules), fstab, release extlinux.conf, firewall (`etc/nftables.conf`), resolver settings |
+| `packages/kvmd-platform-blikvm-v4/` | The v4's kvmd platform package: `main.yaml`, udev rules, front-panel display (`usr/lib/blikvm/lcd`), status LED, firewall drop-ins, network, watchdog and journal settings, and a pacman hook that reapplies the rebranding after kvmd updates |
+| `packages/linux-blikvm-v4/` | The kernel package: `Image`, DTB, signed modules and the release `extlinux.conf`, from `build-kernel.sh`'s build |
+| `rootfs/overlay/` | Our versions of other packages' configuration, laid over the image: kvmd's Janus config (HDMI audio), the firewall ruleset (`etc/nftables.conf`), fstab, hostname, `pikvm.txt`. Updates keep them. |
 | `rootfs/dev-overlay/` | Added to dev images only: boot menu with the test slot, key-only SSH, `mii-dump` |
 | `rootfs/packages.lock` | The exact package set (and base tarball) of the root filesystem, with sha256s |
 | `scripts/versions.env` | Pinned TF-A / U-Boot / Linux versions, rootfs sources and signing keys |
 | `scripts/fetch-sources.sh`, `build-*.sh` | Fetch and build (run inside the VM) |
 | `patches/linux/` | Kernel patches applied by `build-kernel.sh`: the H616 EPHY clock fix and PiKVM's USB-gadget patches (see its README) |
-| `scripts/install-kernel.sh` | Swap a rebuilt kernel, DTB and modules into the existing rootfs, then run `build-image.sh` |
+| `scripts/install-kernel.sh`, `scripts/rootfs-add.sh` | Package a rebuilt kernel and install it, or reinstall our packages and the overlay, in the existing rootfs; then run `build-image.sh` |
 | `scripts/check-dts.sh` | Compile the DTS against a Linux source tree |
 | `scripts/smoke-test.sh` | Checks a running board over SSH: services, API, USB keyboard/mouse and storage, video, video engine, Ethernet, CPU and watchdog |
 | `docs/securing.md`, `docs/update-runbook.md`, `SECURITY.md` | Hardening a device; taking in upstream updates; reporting vulnerabilities |
@@ -62,10 +64,11 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |
-| `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (now: ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
+| `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (kernel, kvmd platform, ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
+| `scripts/build-repo.sh`, `repo-index.sh`, `repo-publish.sh` | bravoKVM's package repo, which devices update from: stage, sign and index, publish (`docs/update-runbook.md`) |
+| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: the whole build on each push, a nightly build with the latest packages, and publishing a tested build's packages |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
-| `rootfs/overlay/usr/lib/blikvm/lcd` | Front-panel display: addresses, QR code for the web UI, system and KVM state (`bravokvm-lcd.service`) |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
 | `reference/vendor-v3.1.0/` | Device trees decompiled from BliCube's v3.1.0 image, for comparison |
 
@@ -97,11 +100,13 @@ limactl shell builder -- bash "$PWD/scripts/build-image.sh"         # release ->
 limactl shell builder -- bash "$PWD/scripts/build-image.sh" --dev   # dev     -> bravokvm-blikvm-v4-dev.img.xz
 ```
 
+`scripts/ci-build.sh` runs the whole sequence, as CI does. CI (`.github/workflows/build.yml`) builds every push on GitHub's arm64 runners; its `image` artifact is a release image.
+
 What `build-rootfs.sh` does:
 
 - **Installs a pinned package set.** `rootfs/packages.lock` records the base tarball and every package's version and sha256. The build installs exactly that set from the local package store and fails on any mismatch. `--refresh` instead takes the current signed tarball and packages from Arch Linux ARM and PiKVM (GPG-checked, keys pinned in `versions.env`) and writes a new lock to `out/packages.lock`; copy it into `rootfs/` and commit it.
-- **Uses PiKVM's repo.** The image keeps PiKVM's package repo (`rpi4-aarch64`, signing key pinned), so `pacman -Syu` works on the device.
-- **Installs our parts:** the v4 platform files from `rootfs/overlay/`, our kernel and our modules.
+- **Installs our packages** (`packages/`): the kernel, the v4's kvmd platform and our ustreamer. Then `rootfs/overlay/`.
+- **Updates come from bravoKVM's repo.** Instead of PiKVM's repo, the image's `pacman.conf` has `[bravokvm]`, a GitHub release with our packages and PiKVM's at the versions in `packages.lock`, signed with the project key, which the image trusts. So `pacman -Syu` works as on PiKVM, but a new kvmd reaches devices only after it has passed the smoke test on a v4 (`docs/update-runbook.md`). Arch Linux ARM's packages come from its mirrors.
 - **Sets PiKVM's default credentials,** as PiKVM OS does: root `root`, web UI `admin`/`admin`, root SSH login with a password. Override with `ROOT_PASSWD=`, `WEBUI_ADMIN_PASSWD=` and `IPMI_ADMIN_PASSWD=`. The tarball's `alarm` user is removed.
 - **Rebrands** the device as bravoKVM (`scripts/rebrand.py`): the web UI's logo, icons and titles, USB device names, and a credit line, "a port of PiKVM's kvmd for the BliKVM v4". Links to PiKVM's documentation stay.
 - **Hardening:** a firewall that only lets in kvmd's ports, no LLMNR or mDNS from the resolver, and only the RTL8723DS firmware from `linux-firmware-realtek`.
@@ -153,7 +158,7 @@ Exceptions:
 | `configs/linux/` | GPL-2.0 | Linux kernel config |
 | `configs/u-boot/` | GPL-2.0-or-later | U-Boot config |
 | `reference/vendor-v3.1.0/` | GPL-2.0 | Decompiled from BliCube's Linux and U-Boot device trees |
-| `rootfs/overlay/usr/lib/kvmd/main.yaml` | GPL-3.0-or-later | Derived from PiKVM's kvmd platform configs |
+| `packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml` | GPL-3.0-or-later | Derived from PiKVM's kvmd platform configs |
 
 The firmware image bundles many separately licensed programs (Linux, U-Boot, TF-A, PiKVM's kvmd, Arch Linux ARM packages); each keeps its own licence. `scripts/gather-sources.sh` collects their complete source for publication next to an image: every package's build recipe, its upstream tarballs and patches, and git or Mercurial sources as trees at the exact pinned revision (without history; `SOURCES.txt` in each package names the revision).
 

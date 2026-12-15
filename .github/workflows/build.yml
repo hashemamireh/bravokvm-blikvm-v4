@@ -1,0 +1,59 @@
+# Build everything on each push and pull request: firmware, kernel, packages,
+# the release image and the staged package repo, from rootfs/packages.lock.
+# Nothing is published here. The image of a run on main is what goes on a
+# board for the smoke test; the publish workflow then publishes that run's
+# packages.
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      WORK: /home/runner/blikvm-work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # package versions count commits
+          persist-credentials: false
+      - name: Build tools
+        run: sh scripts/ci-deps.sh
+      - name: Build
+        run: FREE_DISK=1 bash scripts/ci-build.sh
+      - name: Image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            ${{ env.WORK }}/out/bravokvm-blikvm-v4.img.xz
+            ${{ env.WORK }}/out/bravokvm-blikvm-v4.img.xz.sha256
+          compression-level: 0
+          retention-days: 30
+      - name: Package repo (unsigned; the publish workflow signs it)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repo
+          path: ${{ env.WORK }}/out/repo/
+          compression-level: 0
+          retention-days: 90
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: |
+            ${{ env.WORK }}/out/*.log
+            ${{ env.WORK }}/out/*.txt
+            ${{ env.WORK }}/out/linux.config
+            ${{ env.WORK }}/out/packages.lock
+          if-no-files-found: ignore
+          retention-days: 30

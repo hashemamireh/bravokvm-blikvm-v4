@@ -1,0 +1,14 @@
+# kvmd and pikvm-os-ro updates bring back PiKVM's branding (web UI, rw/ro
+# banners, certificate subject, mDNS name); put bravoKVM's back.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = kvmd
+Target = pikvm-os-ro
+Target = kvmd-platform-blikvm-v4
+
+[Action]
+Description = Replacing PiKVM's branding with bravoKVM's...
+When = PostTransaction
+Exec = /usr/bin/python3 /usr/lib/blikvm/rebrand / /usr/share/bravokvm/branding

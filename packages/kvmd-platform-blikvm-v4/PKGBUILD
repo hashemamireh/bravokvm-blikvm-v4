@@ -1,0 +1,41 @@
+# bravoKVM's kvmd platform for the BliKVM v4: what PiKVM's kvmd-platform-*
+# packages are for their boards (main.yaml, udev rules), plus the v4's own
+# pieces: front-panel display, status LED, firewall, watchdog, network.
+#
+# The files are files/, laid out as on the device. Files under etc/ are
+# configuration: pacman keeps local changes and puts a new version next to
+# them as .pacnew. scripts/build-packages.sh adds scripts/rebrand.py and
+# branding/web from the repo (prebuilt/), and sets the version: the number of
+# commits that changed any of these (pkg_version in scripts/common.sh).
+
+: "${BRAVOKVM_PKGVER:?build this with scripts/build-packages.sh}"
+pkgname=kvmd-platform-blikvm-v4
+pkgver=${BRAVOKVM_PKGVER%-*}
+pkgrel=${BRAVOKVM_PKGVER##*-}
+pkgdesc="kvmd platform files for the BliKVM v4 (bravoKVM)"
+arch=(any)
+url="https://github.com/hashemamireh/bravokvm-blikvm-v4"
+license=(AGPL-3.0-or-later GPL-3.0-or-later)
+# The kernel provides the video encoder, our ustreamer feeds it JPEG, and the
+# front-panel display needs the rest.
+depends=(kvmd ustreamer janus-gateway-pikvm linux-blikvm-v4 nftables
+	python-pillow python-qrcode python-passlib libgpiod)
+provides=(kvmd-platform)
+conflicts=(kvmd-platform)
+backup=($(cd "$startdir/files" 2>/dev/null && find etc -type f | sort))
+install=$pkgname.install
+
+package() {
+	cp -a --no-preserve=ownership "$startdir/files/." "$pkgdir/"
+	# The rebranding, rerun by a pacman hook whenever kvmd is updated.
+	install -Dm755 "$startdir/prebuilt/rebrand.py" "$pkgdir/usr/lib/blikvm/rebrand"
+	install -d "$pkgdir/usr/share/bravokvm"
+	cp -a --no-preserve=ownership "$startdir/prebuilt/branding" "$pkgdir/usr/share/bravokvm/branding"
+	# Modes do not depend on the checkout's umask; git keeps only the x bit.
+	find "$pkgdir" -type d -exec chmod 755 {} +
+	find "$pkgdir" -type f -perm -u+x -exec chmod 755 {} +
+	find "$pkgdir" -type f ! -perm -u+x -exec chmod 644 {} +
+	chmod 750 "$pkgdir/etc/sudoers.d"
+	chmod 440 "$pkgdir/etc/sudoers.d/99_kvmd"
+	chmod 444 "$pkgdir/usr/lib/kvmd/platform"
+}

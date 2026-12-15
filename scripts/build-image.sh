@@ -73,7 +73,6 @@ mount "${LOOP}p3" "$MNT"
 rsync -aHAX --numeric-ids --exclude='/boot/*' "$ROOT/" "$MNT/"
 mount "${LOOP}p1" "$MNT/boot"
 cp -r "$ROOT/boot/." "$MNT/boot/"
-cp "$REPO/rootfs/overlay/boot/extlinux/extlinux.conf" "$MNT/boot/extlinux/"   # always the repo's current one
 
 if [ $PROFILE = dev ]; then
 	log "dev pieces"
@@ -143,13 +142,22 @@ if [ $PROFILE = release ]; then
 	gpg --homedir "$MNT/etc/pacman.d/gnupg" --no-auto-check-trustdb --lock-never --with-colons \
 		--list-keys "$BRAVOKVM_KEY_FPR" 2>/dev/null | awk -F: '/^pub/ { print $2 }' | grep -q '^[fu]$' \
 		|| fail "bravoKVM package key $BRAVOKVM_KEY_FPR not trusted in pacman's keyring"
-	# Every package of packages/ at its PKGBUILD version (build-packages.sh).
+	# Every package of packages/ at the version it builds at now
+	# (build-packages.sh), with all its files.
 	for d in "$REPO"/packages/*/; do
 		name=$(basename "$d")
-		ver=$(cd "$d" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"')
+		ver=$(pkg_version "$name" 2>/dev/null) || ver=unknown
 		[ "$(chroot "$MNT" pacman -Q "$name" 2>/dev/null)" = "$name $ver" ] \
 			|| fail "$name is not bravoKVM's $ver (run build-packages.sh, then build-rootfs.sh)"
+		chroot "$MNT" pacman -Qkq "$name" | grep . && fail "$name: files missing (above)"
 	done
+	[ -s "$MNT/boot/Image" ] && [ -s "$MNT/boot/sun50i-h616-blikvm-v4.dtb" ] || fail "no kernel or DTB in /boot"
+	# Updates come from our repo, never straight from PiKVM's.
+	grep -qx '\[bravokvm\]' "$MNT/etc/pacman.conf" && grep -qx "Server = $BRAVOKVM_REPO_URL" "$MNT/etc/pacman.conf" \
+		|| fail "pacman.conf has no [bravokvm] repo at $BRAVOKVM_REPO_URL"
+	grep -q '^\[pikvm\]' "$MNT/etc/pacman.conf" && fail "pacman.conf still has PiKVM's repo (updates would skip the gate)"
+	grep -q '"hw:Video,0"' "$MNT/etc/kvmd/janus/janus.plugin.ustreamer.jcfg" || fail "Janus does not capture HDMI audio from the MS2131 (rootfs/overlay)"
+	grep -qs 'Modified by bravoKVM' "$MNT/usr/share/kvmd/web/index.html" || fail "web UI not rebranded"
 	if [ -n "$bad" ]; then
 		umount -R "$MNT"; losetup -d "$LOOP"; trap - EXIT; rm -f "$IMG"
 		echo "release check failed: image deleted"; exit 1

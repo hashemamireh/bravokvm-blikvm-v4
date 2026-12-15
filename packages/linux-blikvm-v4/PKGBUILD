@@ -1,0 +1,39 @@
+# bravoKVM's kernel for the BliKVM v4: mainline Linux with patches/linux,
+# configs/linux and the board DTS, as scripts/build-kernel.sh builds it.
+#
+# Packages that build; it does not compile anything itself.
+# scripts/build-packages.sh stages the build in prebuilt/ and sets
+# BRAVOKVM_PKGVER (see pkg_version in scripts/common.sh):
+#   pkgver  the kernel release without dashes: 7.4.0-rc5 -> 7.4.0rc5, which
+#           sorts before 7.4.0
+#   pkgrel  the number of commits that changed the kernel's inputs, so every
+#           kernel change is a newer package
+
+: "${BRAVOKVM_PKGVER:?build this with scripts/build-packages.sh}"
+pkgname=linux-blikvm-v4
+pkgver=${BRAVOKVM_PKGVER%-*}
+pkgrel=${BRAVOKVM_PKGVER##*-}
+pkgdesc="Mainline Linux kernel, modules and device tree for the BliKVM v4 (bravoKVM)"
+arch=(aarch64)
+url="https://github.com/hashemamireh/bravokvm-blikvm-v4"
+license=(GPL-2.0-only)
+conflicts=(linux-aarch64)
+# The boot menu is configuration: a changed one (the dev image's test slot,
+# extra kernel arguments) is kept, and a new one arrives as .pacnew.
+backup=(boot/extlinux/extlinux.conf)
+# The modules are signed by the key built into this Image; stripping them
+# here would break the signatures (modules_install has stripped them already).
+options=(!strip !debug !lto)
+source=(extlinux.conf)
+sha256sums=(SKIP)
+
+package() {
+	local pre=$startdir/prebuilt kr
+	kr=$(<"$pre/kernelrelease")
+	install -Dm644 "$pre/Image" "$pkgdir/boot/Image"
+	install -Dm644 "$pre/sun50i-h616-blikvm-v4.dtb" "$pkgdir/boot/sun50i-h616-blikvm-v4.dtb"
+	install -Dm644 extlinux.conf "$pkgdir/boot/extlinux/extlinux.conf"
+	install -d "$pkgdir/usr/lib/modules"
+	cp -a --no-preserve=ownership "$pre/modules/$kr" "$pkgdir/usr/lib/modules/"
+	rm -f "$pkgdir/usr/lib/modules/$kr/build" "$pkgdir/usr/lib/modules/$kr/source"
+}

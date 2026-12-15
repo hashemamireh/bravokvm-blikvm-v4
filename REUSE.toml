@@ -54,7 +54,7 @@ SPDX-License-Identifier = "GPL-2.0-only"
 
 # kvmd platform config, derived from PiKVM's (kvmd is GPL-3.0-or-later).
 [[annotations]]
-path = "rootfs/overlay/usr/lib/kvmd/main.yaml"
+path = "packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml"
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["Maxim Devaev and the PiKVM contributors", "bravoKVM contributors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"

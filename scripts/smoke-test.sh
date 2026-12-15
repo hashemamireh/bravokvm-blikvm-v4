@@ -55,6 +55,26 @@ esac
 nft list table inet filter >/dev/null 2>&1 && pass "firewall loaded" || fail "firewall (inet filter) not loaded"
 timedatectl show -p NTPSynchronized --value | grep -q yes && pass "clock synchronised" || warn "clock not synchronised yet"
 
+# --- packages ------------------------------------------------------------------
+if pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 >/dev/null 2>&1; then
+	pass "our packages: $(pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 ustreamer 2>&1 | paste -sd, - | sed 's/,/, /g')"
+	missing=$(pacman -Qkq linux-blikvm-v4 kvmd-platform-blikvm-v4 2>/dev/null | wc -l)
+	[ "$missing" = 0 ] || fail "$missing files of our packages are missing (pacman -Qk)"
+	if grep -qx '\[bravokvm\]' /etc/pacman.conf && ! grep -q '^\[pikvm\]' /etc/pacman.conf; then
+		pass "updates come from bravoKVM's repo ([bravokvm])"
+	else
+		fail "pacman.conf: no [bravokvm], or PiKVM's repo is still there (updates would skip the gate)"
+	fi
+	kr=$(pacman -Qlq linux-blikvm-v4 | sed -n 's|^/usr/lib/modules/\([^/]*\)/$|\1|p' | head -1)
+	[ "$kr" = "$(uname -r)" ] && pass "running the packaged kernel ($kr)" \
+		|| warn "running kernel $(uname -r), the package's is $kr (test slot?)"
+else
+	warn "kernel and kvmd platform are not packages (an image from before the package repo)"
+fi
+grep -q '"hw:Video,0"' /etc/kvmd/janus/janus.plugin.ustreamer.jcfg \
+	&& pass "Janus captures HDMI audio from the MS2131 (hw:Video,0)" \
+	|| fail "Janus's audio device is not the MS2131's (hw:Video,0)"
+
 # --- board ---------------------------------------------------------------------
 f=/sys/devices/system/cpu/cpu0/cpufreq
 if [ -r "$f/scaling_driver" ]; then

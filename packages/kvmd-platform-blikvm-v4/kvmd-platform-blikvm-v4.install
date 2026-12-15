@@ -1,0 +1,9 @@
+# Users come from usr/lib/sysusers.d/bravokvm.conf (systemd's pacman hook).
+
+post_install() {
+	systemctl enable bravokvm-status-led.service bravokvm-lcd.service bravokvm-lcd-htpasswd.path
+}
+
+# An update that adds a unit enables it here, once, by version:
+#   post_upgrade() { [ "$(vercmp "$2" N)" -lt 0 ] && systemctl enable new.service; }
+# Units the user turned off stay off.

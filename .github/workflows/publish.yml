@@ -1,0 +1,65 @@
+# Publish the packages of one build run to the package repo devices update
+# from (the "packages" release). Run it by hand, with the ID of a build run
+# on main whose image passed scripts/smoke-test.sh on a BliKVM v4: devices
+# then get exactly the packages that were tested.
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run to publish (the number in its URL); its image passed the smoke test"
+        required: true
+permissions:
+  contents: write # the release
+  actions: read # the run's artifact
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    container: archlinux:base # repo-add
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git github-cli gnupg
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          case $RUN in *[!0-9]*|'') echo "run_id must be a number"; exit 1 ;; esac
+          r=$(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" \
+            --json workflowName,headBranch,conclusion,event \
+            --jq '"\(.workflowName) \(.headBranch) \(.conclusion) \(.event)"')
+          echo "run $RUN: $r"
+          case $r in
+            "build main success push"|"build main success workflow_dispatch") ;;
+            *) echo "not a successful build run on main"; exit 1 ;;
+          esac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repo
+          path: repo
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Sign and index
+        env:
+          KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
+          PASSPHRASE: ${{ secrets.PACKAGES_SIGNING_KEY_PASSPHRASE }}
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          printf '%s' "$PASSPHRASE" > "$GNUPGHOME/passphrase"
+          printf '%s\n' "$KEY" | gpg --batch --quiet --import
+          . scripts/versions.env
+          SIGN_KEY="$BRAVOKVM_SIGNING_SUBKEY!" PASSPHRASE_FILE="$GNUPGHOME/passphrase" \
+            bash scripts/repo-index.sh repo
+          rm -rf "$GNUPGHOME"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/repo-publish.sh repo

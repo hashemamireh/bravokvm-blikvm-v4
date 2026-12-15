@@ -3,6 +3,10 @@
 # for aarch64, with makepkg as an unprivileged user in a build chroot made
 # from the built rootfs. Output: $WORK/out/packages/*.pkg.tar.*
 #
+#   linux-blikvm-v4          packages the kernel build-kernel.sh built
+#   kvmd-platform-blikvm-v4  packages/kvmd-platform-blikvm-v4/files
+#   others                   built from source by their PKGBUILD
+#
 #   scripts/build-packages.sh [name ...]     default: every packages/*/
 #
 # The chroot is the image's own package set plus base-devel, so a package
@@ -27,6 +31,8 @@ fi
 if [ ! -x "$CH/usr/bin/gcc" ]; then
 	log "build chroot: rootfs + base-devel"
 	[ -e "$CH" ] || cp -a "$ROOT" "$CH"
+	# Our own repo is not for building (and may not exist yet).
+	sed -i '/^\[bravokvm\]$/,$d' "$CH/etc/pacman.conf"
 	glibc=$(chroot "$CH" pacman -Q glibc)
 	mount --bind "$CH" "$CH"
 	trap 'umount -R "$CH" 2>/dev/null || true' EXIT
@@ -49,9 +55,38 @@ for name in "${names[@]}"; do
 	work=$CH/work/src/$name
 	mkdir -p "$work"
 	rsync -a --delete "$REPO/packages/$name/" "$work/"
+	ver=$(pkg_version "$name") || { echo "no version for $name"; exit 1; }
+	deps=--syncdeps
+	case $name in
+		linux-blikvm-v4)
+			# The kernel's build, staged for its PKGBUILD. modules_install
+			# strips and then signs the modules.
+			[ "$(cat "$OUT/kernelrelease")" = "$(make -s -C "$SRC/linux" O="$WORK/build/linux" kernelrelease)" ] \
+				|| { echo "out/kernelrelease is not the kernel tree's: run build-kernel.sh"; exit 1; }
+			[ "$(cat "$OUT/linux-inputs" 2>/dev/null)" = "$(git_count $LINUX_INPUTS)" ] \
+				|| { echo "the kernel's inputs changed since it was built: run build-kernel.sh"; exit 1; }
+			kr=$(cat "$OUT/kernelrelease")
+			stage=$(mktemp -d)
+			make -s -C "$SRC/linux" O="$WORK/build/linux" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
+			mods=$(find "$stage" -maxdepth 4 -type d -path "*/lib/modules/$kr")
+			[ -n "$mods" ] || { echo "modules_install left no lib/modules/$kr"; exit 1; }
+			mkdir -p "$work/prebuilt/modules"
+			mv "$mods" "$work/prebuilt/modules/"
+			rm -rf "$stage"
+			cp "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb" "$OUT/kernelrelease" "$work/prebuilt/"
+			deps=--nodeps ;;
+		kvmd-platform-blikvm-v4)
+			mkdir -p "$work/prebuilt"
+			cp "$REPO/scripts/rebrand.py" "$work/prebuilt/"
+			cp -r "$REPO/branding/web" "$work/prebuilt/branding"
+			deps=--nodeps ;;   # its dependencies are runtime ones, some of them ours
+	esac
+	echo "version $ver"
+	rm -f "$DEST/$name-"[0-9]*.pkg.tar.*   # older builds of it
 	arch-chroot "$CH" chown -R pkgbuild: /work/src /work/out
-	arch-chroot "$CH" runuser -u pkgbuild -- bash -c \
-		"cd /work/src/$name && PKGDEST=/work/out makepkg --syncdeps --noconfirm --cleanbuild --force"
+	arch-chroot "$CH" runuser -u pkgbuild -- env BRAVOKVM_PKGVER="$ver" bash -c \
+		"cd /work/src/$name && PKGDEST=/work/out makepkg $deps --noconfirm --cleanbuild --force"
+	rm -rf "$work/prebuilt"
 done
 umount -R "$CH"; trap - EXIT
 chown -R "$(stat -c %u:%g "$OUT")" "$DEST"

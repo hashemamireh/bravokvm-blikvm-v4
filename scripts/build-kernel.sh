@@ -38,3 +38,6 @@ cp "$B/arch/arm64/boot/dts/allwinner/sun50i-h616-blikvm-v4.dtb" "$OUT/"
 cp "$B/.config" "$OUT/linux.config"
 make -C "$L" O="$B" -s kernelrelease > "$OUT/kernelrelease"
 ls -l "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb"; cat "$OUT/kernelrelease"
+# Which commit of the kernel's inputs this is; build-packages.sh refuses to
+# package a kernel built from older ones.
+git_count $LINUX_INPUTS > "$OUT/linux-inputs"

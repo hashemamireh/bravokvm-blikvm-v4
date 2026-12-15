@@ -1,0 +1,102 @@
+# Every night: build everything against today's Arch Linux ARM and PiKVM
+# packages, so breakage shows up early. If a PiKVM package changed, publish
+# the new lock's snapshot and propose the lock on the branch
+# refresh/packages, with that build's image to test on a board.
+name: nightly
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Propose the new lock even if no PiKVM package changed"
+        type: boolean
+        default: false
+permissions:
+  contents: write # the snapshot release and the branch
+  pull-requests: write
+  issues: write
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.repository == 'hashemamireh/bravokvm-blikvm-v4'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      WORK: /home/runner/blikvm-work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Build tools
+        run: sh scripts/ci-deps.sh
+      - name: Build with today's packages
+        run: |
+          cp rootfs/packages.lock "$RUNNER_TEMP/old.lock"
+          FREE_DISK=1 bash scripts/ci-build.sh --refresh
+      - name: What changed
+        id: diff
+        run: |
+          if bash scripts/lock-diff.sh "$RUNNER_TEMP/old.lock" rootfs/packages.lock "$WORK/out/repo-pikvm.txt" > "$RUNNER_TEMP/changes.md"; then
+            echo "pikvm=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pikvm=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            ${{ env.WORK }}/out/bravokvm-blikvm-v4.img.xz
+            ${{ env.WORK }}/out/bravokvm-blikvm-v4.img.xz.sha256
+          compression-level: 0
+          retention-days: 30
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: |
+            ${{ env.WORK }}/out/*.log
+            ${{ env.WORK }}/out/*.txt
+            ${{ env.WORK }}/out/packages.lock
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Propose the new lock
+        if: steps.diff.outputs.pikvm == 'true' || inputs.force
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/snapshot.sh upload
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C refresh/packages
+          git commit -m "Refresh packages.lock ($(date -u +%Y-%m-%d))" rootfs/packages.lock
+          git push --force origin refresh/packages
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          title="Package refresh $(date -u +%Y-%m-%d)"
+          {
+            echo "The nightly build with today's packages ($run_url) passed. Its lock is on the branch \`refresh/packages\`."
+            echo
+            echo "Before merging: write that run's **image** artifact to a card, boot a BliKVM v4 and run \`scripts/smoke-test.sh\` (docs/update-runbook.md). After merging, the build of main is what the publish workflow publishes."
+            echo
+            cat "$RUNNER_TEMP/changes.md"
+          } > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head refresh/packages --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --head refresh/packages --base main --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+            # Without "Allow GitHub Actions to create and approve pull
+            # requests" in the repo's settings: an issue instead.
+            echo >> "$RUNNER_TEMP/body.md"
+            echo "Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...refresh/packages" >> "$RUNNER_TEMP/body.md"
+            issue=$(gh issue list --state open --search "in:title \"Package refresh\"" --json number --jq '.[0].number')
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            else
+              gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            fi
+          fi

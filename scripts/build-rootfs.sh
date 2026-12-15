@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build the root filesystem: Arch Linux ARM + PiKVM kvmd + our v4 overlay,
-# with our kernel and modules. Runs as root inside the build VM.
+# Build the root filesystem: Arch Linux ARM + PiKVM kvmd + our packages
+# (packages/: kernel, kvmd platform, patched ustreamer) + rootfs/overlay.
+# Runs as root inside the build VM.
 #
 #   build-rootfs.sh            pinned: install exactly the packages recorded in
 #                              rootfs/packages.lock, from the local package store
@@ -94,12 +95,6 @@ log "unpacking into $ROOT"
 rm -rf "$ROOT"; mkdir -p "$ROOT"
 bsdtar -xpf "$TARBALL" -C "$ROOT"
 
-log "overlay"
-# --no-owner/--no-group: new files become root-owned; existing dirs keep theirs.
-rsync -r -l --perms --times --no-owner --no-group "$REPO/rootfs/overlay/" "$ROOT/"
-chmod 750 "$ROOT/etc/sudoers.d"; chmod 440 "$ROOT/etc/sudoers.d/99_kvmd"
-chmod 444 "$ROOT/usr/lib/kvmd/platform"
-
 # Firmware for hardware the v4 does not have is never extracted. The v4
 # needs only the RTL8723DS Wi-Fi (rtw88) and Bluetooth (rtl_bt) files.
 # The last matching pattern wins, so the "!" lines keep those.
@@ -179,6 +174,49 @@ CHROOT
 rm -rf "$STORE/.snapshot" "$ROOT/etc/pacman-snapshot.conf"
 rm -f "$ROOT"/var/lib/pacman/sync/blikvm-snapshot.*
 
+if [ -n "$REFRESH" ]; then
+	log "writing rootfs/packages.lock"
+	write_lock "$TARBALL_SHA"
+else
+	log "checking the result against packages.lock"
+	diff <(awk '$1 == "pkg" { print $2, $3 }' "$LOCK") <(chroot "$ROOT" pacman -Q) \
+		|| { echo "installed package set differs from packages.lock"; exit 1; }
+	echo "installed set matches packages.lock exactly"
+fi
+
+# Our own and patched packages (packages/*/PKGBUILD), built by
+# build-packages.sh from this rootfs. They replace or add to the pinned set,
+# so they come after the lock check. On a first build they do not exist yet:
+# this rootfs is then only the base build-packages.sh needs. Run it, then
+# this script again.
+log "bravoKVM packages (packages/)"
+OURS=()
+for d in "$REPO"/packages/*/; do
+	name=$(basename "$d")
+	ver=$(pkg_version "$name" 2>/dev/null) || ver=
+	f=$(ls "$OUT/packages/$name-$ver-"*.pkg.tar.* 2>/dev/null | head -1)
+	if [ -z "$ver" ] || [ -z "$f" ]; then
+		echo "WARNING: $name ${ver:-(no kernel build)} not built: run scripts/build-packages.sh, then this script again"
+		OURS=(); break
+	fi
+	OURS+=("$f")
+done
+if [ ${#OURS[@]} -gt 0 ]; then
+	mkdir -p "$ROOT/root/pkgs"
+	cp "${OURS[@]}" "$ROOT/root/pkgs/"
+	# Together: the platform depends on the kernel and on our ustreamer.
+	arch-chroot "$ROOT" sh -c 'pacman --noconfirm -U /root/pkgs/*'
+	rm -rf "$ROOT/root/pkgs"
+	for f in "${OURS[@]}"; do echo "installed ${f##*/} (sha256 $(sha256sum "$f" | cut -c1-16)...)"; done
+fi
+
+# Changes to other packages' files: kvmd's Janus config (audio), nftables'
+# ruleset, fstab, hostname, pikvm.txt. All are configuration (backup files)
+# of their packages, so updates keep them and leave the new one as .pacnew.
+# --no-owner/--no-group: new files become root-owned; existing dirs keep theirs.
+log "overlay"
+rsync -r -l --perms --times --no-owner --no-group "$REPO/rootfs/overlay/" "$ROOT/"
+
 log "system setup (chroot)"
 arch-chroot "$ROOT" /bin/bash -euo pipefail -s <<'CHROOT'
 # Files the PiKVM platform package would install, taken from kvmd's own copy.
@@ -199,43 +237,15 @@ mkdir -p /var/lib/private /var/lib/kvmd/pst /var/lib/kvmd/msd
 chmod 700 /var/lib/private
 systemd-sysusers   # our users (usr/lib/sysusers.d/bravokvm.conf)
 # kvmd-janus (WebRTC) and kvmd-media carry the H.264 stream (and audio).
+# Our own units are enabled by kvmd-platform-blikvm-v4's install script.
 systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd nftables \
 	kvmd-bootconfig kvmd kvmd-pst kvmd-nginx kvmd-webterm kvmd-otg kvmd-nbd \
-	kvmd-janus kvmd-media bravokvm-status-led bravokvm-lcd bravokvm-lcd-htpasswd.path >/dev/null
+	kvmd-janus kvmd-media >/dev/null
 systemctl mask systemd-random-seed systemd-update-done man-db.service man-db.timer \
 	dirmngr@etc-pacman.d-gnupg.socket gpg-agent@etc-pacman.d-gnupg.socket \
 	gpg-agent-browser@etc-pacman.d-gnupg.socket gpg-agent-extra@etc-pacman.d-gnupg.socket \
 	gpg-agent-ssh@etc-pacman.d-gnupg.socket keyboxd@etc-pacman.d-gnupg.socket >/dev/null
 CHROOT
-
-if [ -n "$REFRESH" ]; then
-	log "writing rootfs/packages.lock"
-	write_lock "$TARBALL_SHA"
-else
-	log "checking the result against packages.lock"
-	diff <(awk '$1 == "pkg" { print $2, $3 }' "$LOCK") <(chroot "$ROOT" pacman -Q) \
-		|| { echo "installed package set differs from packages.lock"; exit 1; }
-	echo "installed set matches packages.lock exactly"
-fi
-
-# Our own and patched packages (packages/*/PKGBUILD), built by
-# build-packages.sh from this rootfs. They replace the pinned versions, so
-# they come after the lock check. On a first build they do not exist yet:
-# run build-packages.sh, then this script again.
-log "bravoKVM packages (packages/)"
-for d in "$REPO"/packages/*/; do
-	name=$(basename "$d")
-	ver=$(cd "$d" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"')
-	f=$(ls "$OUT/packages/$name-$ver-"*.pkg.tar.* 2>/dev/null | head -1)
-	if [ -z "$f" ]; then
-		echo "WARNING: $name $ver not built (scripts/build-packages.sh): the image keeps $(chroot "$ROOT" pacman -Q "$name")"
-		continue
-	fi
-	install -m644 "$f" "$ROOT/root/"
-	arch-chroot "$ROOT" pacman --noconfirm -U "/root/${f##*/}" >/dev/null
-	rm -f "$ROOT/root/${f##*/}"
-	echo "installed $name $ver (${f##*/}, sha256 $(sha256sum "$f" | cut -c1-16)...)"
-done
 
 umount "$ROOT/var/cache/pacman/pkg"; umount "$ROOT"; trap - EXIT
 
@@ -248,13 +258,21 @@ echo "PermitRootLogin yes" >> "$ROOT/etc/ssh/sshd_config"   # as PiKVM's build d
 [ -n "$ROOT_PASSWD$WEBUI_ADMIN_PASSWD$IPMI_ADMIN_PASSWD" ] && echo "custom passwords set" \
 	|| echo "default passwords: root/root, web admin/admin (change them after first boot)"
 
-log "branding: PiKVM -> bravoKVM (scripts/rebrand.py)"
-python3 "$REPO/scripts/rebrand.py" "$ROOT" "$REPO/branding/web"
+if [ ${#OURS[@]} -gt 0 ]; then
+	# kvmd-platform-blikvm-v4's pacman hook ran scripts/rebrand.py.
+	grep -rqs 'Modified by bravoKVM' "$ROOT/usr/share/kvmd/web/index.html" \
+		|| { echo "the web UI is not rebranded (bravokvm-rebrand.hook)"; exit 1; }
+	echo "branding: bravoKVM (rebranded by the platform package's hook)"
+	ls "$ROOT/usr/lib/modules"
+fi
 
-log "kernel"
-cp "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb" "$ROOT/boot/"
-make -s -C "$SRC/linux" O="$WORK/build/linux" INSTALL_MOD_PATH="$ROOT" INSTALL_MOD_STRIP=1 modules_install
-ls "$ROOT/usr/lib/modules"
+# Devices update from bravoKVM's repo instead of PiKVM's: our packages, and
+# PiKVM's at the versions this lock pins (scripts/build-repo.sh), so a kvmd
+# that needs an unported kernel change never reaches a device untested.
+# Packages from Arch Linux ARM come from its mirrors, as on PiKVM.
+log "pacman.conf: [pikvm] -> [bravokvm]"
+sed -i '/^\[pikvm\]$/,$d' "$ROOT/etc/pacman.conf"
+printf '[bravokvm]\nServer = %s\nSigLevel = Required\n' "$BRAVOKVM_REPO_URL" >> "$ROOT/etc/pacman.conf"
 
 log "cleanup"
 rm -rf "$ROOT"/var/cache/pacman/pkg/* "$ROOT"/etc/ssh/ssh_host_*_key* \
