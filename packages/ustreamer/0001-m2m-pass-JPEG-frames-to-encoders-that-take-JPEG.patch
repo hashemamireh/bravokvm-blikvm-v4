@@ -1,0 +1,120 @@
+From 59ac459fb54a7aceac19980d9fc60d1e7948dcdb Mon Sep 17 00:00:00 2001
+From: Hashem Amireh <30195447+hashemamireh@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:14:04 -0500
+Subject: [PATCH] m2m: pass JPEG frames to encoders that take JPEG
+
+With a JPEG source (e.g. an MJPEG USB capture chip), every frame was
+decoded on the CPU (us_unjpeg) before the H.264 encoder. Some encoders
+decode JPEG themselves: the Allwinner H616 video engine's V4L2 encoder
+takes JPEG and MJPEG on its OUTPUT queue and decodes them in hardware.
+
+Ask the encoder once which input formats it lists, and if JPEG or MJPEG is
+among them, give it the JPEG frames as they are (and the JPEG version of
+the blank picture). Encoders that take only raw frames, such as the
+Raspberry Pi's, are used as before. As a JPEG may be larger than the
+encoder's input buffer, refuse a frame that does not fit instead of
+writing past the buffer.
+---
+ src/ustreamer/m2m.c    | 32 ++++++++++++++++++++++++++++++++
+ src/ustreamer/m2m.h    |  2 ++
+ src/ustreamer/stream.c |  6 ++++--
+ 3 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/src/ustreamer/m2m.c b/src/ustreamer/m2m.c
+index d0b08ae..9d40c0d 100644
+--- a/src/ustreamer/m2m.c
++++ b/src/ustreamer/m2m.c
+@@ -150,6 +150,31 @@ int us_m2m_encoder_compress(us_m2m_encoder_s *enc, const us_frame_s *src, us_fra
+ 	return 0;
+ }
+ 
++bool us_m2m_encoder_accepts_jpeg(us_m2m_encoder_s *enc) {
++	// Some encoders (e.g. the Allwinner H616 video engine) decode (M)JPEG
++	// themselves, so a JPEG source needs no decoding on the CPU.
++	if (enc->jpeg_input < 0) {
++		const int fd = open(enc->path, O_RDWR);
++		if (fd < 0) {
++			return false; // Ask again next time
++		}
++		enc->jpeg_input = 0;
++		struct v4l2_fmtdesc desc = {0};
++		desc.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
++		for (; us_xioctl(fd, VIDIOC_ENUM_FMT, &desc) == 0; ++desc.index) {
++			if (us_is_jpeg(desc.pixelformat)) {
++				enc->jpeg_input = 1;
++				break;
++			}
++		}
++		close(fd);
++		if (enc->jpeg_input > 0) {
++			_LOG_INFO("The encoder takes JPEG, frames go to it without decoding");
++		}
++	}
++	return (enc->jpeg_input > 0);
++}
++
+ static us_m2m_encoder_s *_m2m_encoder_init(
+ 	const char *name,
+ 	const char *path,
+@@ -181,6 +206,7 @@ static us_m2m_encoder_s *_m2m_encoder_init(
+ 	enc->quality = quality;
+ 	enc->allow_dma = allow_dma;
+ 	enc->boost = boost;
++	enc->jpeg_input = -1;
+ 	enc->run = run;
+ 	return enc;
+ }
+@@ -536,6 +562,12 @@ static int _m2m_encoder_compress_raw(
+ 	in_plane.bytesused = src->used;
+ 	in_plane.length = src->used;
+ 	if (!run->p_dma) {
++		// A compressed frame (JPEG) can be larger than the buffer
++		if (src->used > run->in_bufs[in_buf.index].allocated) {
++			_LOG_ERROR("The frame is too big for the INPUT buffer: %zu > %zu",
++				src->used, run->in_bufs[in_buf.index].allocated);
++			goto error;
++		}
+ 		memcpy(run->in_bufs[in_buf.index].data, src->data, src->used);
+ 	}
+ 
+diff --git a/src/ustreamer/m2m.h b/src/ustreamer/m2m.h
+index 366eb45..41719c5 100644
+--- a/src/ustreamer/m2m.h
++++ b/src/ustreamer/m2m.h
+@@ -59,6 +59,7 @@ typedef struct {
+ 	uint	quality;
+ 	bool	allow_dma;
+ 	bool	boost;
++	int		jpeg_input; // -1: not known yet
+ 
+ 	us_m2m_encoder_runtime_s *run;
+ } us_m2m_encoder_s;
+@@ -70,3 +71,4 @@ us_m2m_encoder_s *us_m2m_jpeg_encoder_init(const char *name, const char *path, u
+ void us_m2m_encoder_destroy(us_m2m_encoder_s *enc);
+ 
+ int us_m2m_encoder_compress(us_m2m_encoder_s *enc, const us_frame_s *src, us_frame_s *dest, bool force_key);
++bool us_m2m_encoder_accepts_jpeg(us_m2m_encoder_s *enc);
+diff --git a/src/ustreamer/stream.c b/src/ustreamer/stream.c
+index 43a6131..7d1e970 100644
+--- a/src/ustreamer/stream.c
++++ b/src/ustreamer/stream.c
+@@ -670,7 +670,9 @@ static int _stream_init_loop(us_stream_s *stream) {
+ 				_stream_update_captured_fpsi(stream, run->blank->raw, false);
+ 				_stream_expose_jpeg(stream, run->blank->jpeg);
+ 				_stream_expose_raw(stream, run->blank->raw);
+-				_stream_encode_expose_h264(stream, run->blank->raw, true);
++				_stream_encode_expose_h264(stream, (
++					run->h264_enc != NULL && us_m2m_encoder_accepts_jpeg(run->h264_enc)
++					? run->blank->jpeg : run->blank->raw), true);
+ 
+ #				ifdef WITH_V4P
+ 				_stream_drm_ensure_no_signal(stream);
+@@ -753,7 +755,7 @@ static void _stream_encode_expose_h264(us_stream_s *stream, const us_frame_s *fr
+ 	us_stream_runtime_s *run = stream->run;
+ 
+ 	us_fpsi_meta_s meta = {.online = false};
+-	if (us_is_jpeg(frame->format)) {
++	if (us_is_jpeg(frame->format) && !us_m2m_encoder_accepts_jpeg(run->h264_enc)) {
+ 		if (us_unjpeg(frame, run->h264_tmp_src, true) < 0) {
+ 			goto done;
+ 		}

@@ -131,6 +131,13 @@ certificates, PiKVM's `kvmd-certbot` works as described in PiKVM's
   (623/udp), WebRTC media (UDP 20000–40000), mDNS and DHCPv6. A service only
   answers if it is enabled (VNC and IPMI are off by default). To add rules,
   put a file in `/etc/nftables.d/` (see the README there).
+- **WebRTC and STUN.** For WebRTC video, `kvmd-janus` asks a public STUN
+  server (`stun.l.google.com`, PiKVM's default) for the device's public
+  address when it starts. On a local network or a VPN that is not needed. To
+  stop it, run Janus with its static config instead: `rw`,
+  `systemctl disable --now kvmd-janus`, `systemctl enable --now kvmd-janus-static`,
+  `ro`. To use another STUN server, set `janus: stun: host:` in
+  `/etc/kvmd/override.yaml`.
 - **Never expose the web UI or SSH directly to the internet.** A KVM is full
   control of the computer it is plugged into. For remote access, use a VPN
   (Tailscale, WireGuard): the firewall already accepts traffic on the

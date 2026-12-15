@@ -143,6 +143,13 @@ if [ $PROFILE = release ]; then
 	gpg --homedir "$MNT/etc/pacman.d/gnupg" --no-auto-check-trustdb --lock-never --with-colons \
 		--list-keys "$BRAVOKVM_KEY_FPR" 2>/dev/null | awk -F: '/^pub/ { print $2 }' | grep -q '^[fu]$' \
 		|| fail "bravoKVM package key $BRAVOKVM_KEY_FPR not trusted in pacman's keyring"
+	# Every package of packages/ at its PKGBUILD version (build-packages.sh).
+	for d in "$REPO"/packages/*/; do
+		name=$(basename "$d")
+		ver=$(cd "$d" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"')
+		[ "$(chroot "$MNT" pacman -Q "$name" 2>/dev/null)" = "$name $ver" ] \
+			|| fail "$name is not bravoKVM's $ver (run build-packages.sh, then build-rootfs.sh)"
+	done
 	if [ -n "$bad" ]; then
 		umount -R "$MNT"; losetup -d "$LOOP"; trap - EXIT; rm -f "$IMG"
 		echo "release check failed: image deleted"; exit 1

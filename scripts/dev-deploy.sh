@@ -56,6 +56,12 @@ if [ -n "$MODULES" ]; then
 	echo "installing modules"
 	limactl shell builder -- bash -c 'set -e; T=$(mktemp -d); make -s -C ~/blikvm-work/src/linux O=~/blikvm-work/build/linux INSTALL_MOD_PATH=$T INSTALL_MOD_STRIP=1 modules_install; tar -C $T/lib/modules -cz .; rm -rf $T' \
 		| remote 'tar -C /usr/lib/modules -xz && depmod -a $(ls /usr/lib/modules | tail -1)'
+	# Both boot slots share one module directory (same kernel version). A
+	# module the new kernel has built in but the old one left on disk would
+	# still be loaded as a dependency and fail ("exports duplicate symbol"),
+	# e.g. videobuf2 under uvcvideo: move such files to /root/stale-modules-*
+	# (move them back if you return to the known-good kernel for long).
+	remote 'V=$(ls /usr/lib/modules | tail -1); cd /usr/lib/modules/$V && for m in $(cat modules.builtin); do [ -e "$m" ] || continue; mkdir -p "/root/stale-modules-$V/${m%/*}"; mv "$m" "/root/stale-modules-$V/$m"; echo "moved aside (now built in): ${m##*/}"; done; depmod -a $V'
 fi
 remote "set -e; [ -f /boot/test/Image ] || cp /boot/Image /boot/test/Image; sed -i 's/^default .*/default test/' $EXT; sync; ro >/dev/null 2>&1 || echo 'note: root still busy, staying rw until the reboot'"
 echo "test slot updated; default boot entry: test"

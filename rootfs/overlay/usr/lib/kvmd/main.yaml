@@ -28,6 +28,13 @@ kvmd:
 
     streamer:
         quality: 0
+        # H.264 for WebRTC (Janus) and kvmd-media: the video engine's V4L2
+        # encoder (/dev/video11, ustreamer's default) takes the MS2131's
+        # MJPEG frames as they are (patched ustreamer, packages/ustreamer).
+        h264_bitrate:
+            default: 5000
+        h264_gop:
+            default: 60
         resolution:
             default: 1920x1080
             available:
@@ -60,6 +67,15 @@ kvmd:
             - "--no-log-colors"
             - "--jpeg-sink=kvmd::ustreamer::jpeg"
             - "--jpeg-sink-mode=0660"
+            - "--h264-sink=kvmd::ustreamer::h264"
+            - "--h264-sink-mode=0660"
+            - "--h264-bitrate={h264_bitrate}"
+            - "--h264-gop={h264_gop}"
+
+media:
+    memsink:
+        h264:
+            sink: "kvmd::ustreamer::h264"
 
 otg:
     # What a target computer sees: USB device name, and the vendor in the
@@ -71,3 +87,5 @@ vnc:
     memsink:
         jpeg:
             sink: "kvmd::ustreamer::jpeg"
+        h264:
+            sink: "kvmd::ustreamer::h264"

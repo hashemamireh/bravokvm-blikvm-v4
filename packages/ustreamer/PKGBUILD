@@ -1,0 +1,52 @@
+# PiKVM's ustreamer recipe (pikvm/packages, packages/ustreamer at 6.67-1),
+# with bravoKVM's patch: JPEG frames go straight to an H.264 encoder that
+# takes JPEG, such as the H616 video engine's (/dev/video11), instead of being
+# decoded on the CPU first. pkgrel 1.1 sorts just above PiKVM's 6.67-1.
+#
+# Maintainer: Maxim Devaev <mdevaev@gmail.com> [Software author]
+
+pkgname=ustreamer
+pkgver=6.67
+pkgrel=1.1
+pkgdesc="Lightweight and fast MJPEG-HTTP streamer"
+url="https://github.com/pikvm/ustreamer"
+license=(GPL-3.0-or-later)
+arch=(i686 x86_64 armv6h armv7h aarch64)
+depends=(libdrm janus-gateway-pikvm alsa-lib opus speexdsp libjpeg-turbo libevent libbsd libgpiod systemd)
+makedepends=(git)
+source=(${pkgname}::"git+https://github.com/pikvm/ustreamer#commit=v${pkgver}"
+	0001-m2m-pass-JPEG-frames-to-encoders-that-take-JPEG.patch)
+sha256sums=(SKIP
+	0f3ee82a0168f2cef8b9614cac858015e8da0ac65c0ae53ad922cf78006af3d2)
+
+
+_options="WITH_V4P=1 WITH_GPIO=1 WITH_SYSTEMD=1"
+if [ -e /usr/bin/python3 ]; then
+	_options="$_options WITH_PYTHON=1"
+	depends+=("python>=3.14" "python<3.15")
+	makedepends+=(python-setuptools python-build python-wheel python-installer)
+fi
+if [ -e /usr/include/janus/plugins/plugin.h ];then
+	depends+=(janus-gateway-pikvm alsa-lib opus)
+	makedepends+=(janus-gateway-pikvm alsa-lib opus)
+	_options="$_options WITH_JANUS=1"
+fi
+
+
+prepare() {
+	cd "$srcdir/$pkgname"
+	patch -Np1 -i "$srcdir/0001-m2m-pass-JPEG-frames-to-encoders-that-take-JPEG.patch"
+}
+
+build() {
+	cd "$srcdir"
+	rm -rf $pkgname-build
+	cp -r $pkgname $pkgname-build
+	cd $pkgname-build
+	make $_options CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" $MAKEFLAGS
+}
+
+package() {
+	cd "$srcdir/$pkgname-build"
+	make $_options CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" DESTDIR="$pkgdir" PREFIX=/usr install
+}

@@ -1,0 +1,293 @@
+From 1fb5558a1a4709a957d6811a46dd95dcbc1f6b00 Mon Sep 17 00:00:00 2001
+From: Hashem Amireh <30195447+hashemamireh@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:00:00 -0500
+Subject: [PATCH 1/2] misc: sun50i-ve: let kernel callers use decode and encode
+
+A V4L2 encoder in this driver needs the same sessions, decoding and
+encoding as the misc device, with its buffers in the kernel.
+
+Move the session counting and engine power of open and release into
+ve_session_open() and ve_session_close(), make ve_configure() global, and
+give ve_jpeg_decode() and ve_h264_encode() optional kernel buffers in place
+of the request's user pointers. The JPEG is still copied into the
+session's buffer before it is parsed, so a caller's buffer that user space
+can change (an mmap'd V4L2 buffer) cannot change under the parser. A kernel
+stream buffer may be smaller than the engine's stream buffer; a frame that
+does not fit fails with STREAM_FULL. The misc device behaves as before.
+---
+ drivers/misc/sun50i-ve/sun50i_ve.c      | 78 +++++++++++++++----------
+ drivers/misc/sun50i-ve/sun50i_ve.h      | 14 ++++-
+ drivers/misc/sun50i-ve/sun50i_ve_h264.c | 24 +++++---
+ drivers/misc/sun50i-ve/sun50i_ve_jpeg.c | 13 ++++-
+ 4 files changed, 87 insertions(+), 42 deletions(-)
+
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve.c b/drivers/misc/sun50i-ve/sun50i_ve.c
+index 619458562..246d384ac 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve.c
++++ b/drivers/misc/sun50i-ve/sun50i_ve.c
+@@ -264,53 +264,42 @@ static void ve_session_free(struct ve_session *s)
+ 	s->num_surfaces = 0;
+ }
+ 
+-static int ve_open(struct inode *inode, struct file *file)
++/*
++ * A session of the misc device or of the V4L2 encoder. The engine is
++ * powered while any session is open; there are at most VE_MAX_SESSIONS.
++ */
++int ve_session_open(struct ve_dev *ve, struct ve_session *s)
+ {
+-	struct ve_dev *ve = container_of(file->private_data, struct ve_dev,
+-					 misc);
+-	struct ve_session *s;
+-	int ret;
+-
+-	s = kzalloc(sizeof(*s), GFP_KERNEL);
+-	if (!s)
+-		return -ENOMEM;
++	int ret = 0;
+ 
++	memset(s, 0, sizeof(*s));
+ 	s->ve = ve;
+-	mutex_init(&s->lock);
+ 
+ 	mutex_lock(&ve->lock);
+ 	if (ve->sessions >= VE_MAX_SESSIONS) {
+ 		ret = -EBUSY;
+-		goto err;
++		goto out;
+ 	}
+ 	if (!ve->sessions) {
+ 		ret = ve_power_on(ve);
+ 		if (ret)
+-			goto err;
++			goto out;
+ 	}
+ 	ve->sessions++;
++	mutex_init(&s->lock);
++out:
+ 	mutex_unlock(&ve->lock);
+-
+-	file->private_data = s;
+-
+-	return nonseekable_open(inode, file);
+-
+-err:
+-	mutex_unlock(&ve->lock);
+-	mutex_destroy(&s->lock);
+-	kfree(s);
+ 	return ret;
+ }
+ 
+-static int ve_release(struct inode *inode, struct file *file)
++/*
++ * The caller makes sure no request of the session runs any more; a request
++ * of another session never touches this session's buffers.
++ */
++void ve_session_close(struct ve_session *s)
+ {
+-	struct ve_session *s = file->private_data;
+ 	struct ve_dev *ve = s->ve;
+ 
+-	/*
+-	 * No request of this file runs any more, and a request of another
+-	 * session never touches this session's buffers.
+-	 */
+ 	ve_session_free(s);
+ 
+ 	mutex_lock(&ve->lock);
+@@ -322,6 +311,35 @@ static int ve_release(struct inode *inode, struct file *file)
+ 	mutex_unlock(&ve->lock);
+ 
+ 	mutex_destroy(&s->lock);
++}
++
++static int ve_open(struct inode *inode, struct file *file)
++{
++	struct ve_dev *ve = container_of(file->private_data, struct ve_dev,
++					 misc);
++	struct ve_session *s;
++	int ret;
++
++	s = kzalloc(sizeof(*s), GFP_KERNEL);
++	if (!s)
++		return -ENOMEM;
++
++	ret = ve_session_open(ve, s);
++	if (ret) {
++		kfree(s);
++		return ret;
++	}
++
++	file->private_data = s;
++
++	return nonseekable_open(inode, file);
++}
++
++static int ve_release(struct inode *inode, struct file *file)
++{
++	struct ve_session *s = file->private_data;
++
++	ve_session_close(s);
+ 	kfree(s);
+ 
+ 	return 0;
+@@ -388,7 +406,7 @@ static long ve_ioctl_info(struct ve_session *s, void __user *arg)
+ 	return copy_to_user(arg, &info, sizeof(info)) ? -EFAULT : 0;
+ }
+ 
+-static u32 ve_configure(struct ve_session *s, struct sun50i_ve_config *c)
++u32 ve_configure(struct ve_session *s, struct sun50i_ve_config *c)
+ {
+ 	struct ve_dev *ve = s->ve;
+ 	u32 min_w, min_h, aligned_h;
+@@ -503,7 +521,7 @@ static long ve_ioctl_decode(struct ve_session *s, void __user *arg)
+ 		   d.surface >= s->num_surfaces) {
+ 		d.status = SUN50I_VE_ST_INVALID;
+ 	} else {
+-		ret = ve_jpeg_decode(s, &d);
++		ret = ve_jpeg_decode(s, &d, NULL);
+ 		if (ret == -ERESTARTSYS)
+ 			return ret;
+ 	}
+@@ -536,7 +554,7 @@ static long ve_ioctl_encode(struct ve_session *s, void __user *arg)
+ 		   e.reserved0 || e.reserved1) {
+ 		e.status = SUN50I_VE_ST_INVALID;
+ 	} else {
+-		ret = ve_h264_encode(s, &e);
++		ret = ve_h264_encode(s, &e, NULL, NULL);
+ 		if (ret == -ERESTARTSYS)
+ 			return ret;
+ 	}
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve.h b/drivers/misc/sun50i-ve/sun50i_ve.h
+index ac0a1e2e9..da33bbf19 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve.h
++++ b/drivers/misc/sun50i-ve/sun50i_ve.h
+@@ -246,11 +246,21 @@ void ve_hw_reset(struct ve_dev *ve);
+ int ve_run(struct ve_dev *ve, enum ve_engine engine, u32 reg, u32 val,
+ 	   u32 *hw_status, u64 *hw_time_ns);
+ 
+-int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req);
++int ve_session_open(struct ve_dev *ve, struct ve_session *s);
++void ve_session_close(struct ve_session *s);
++u32 ve_configure(struct ve_session *s, struct sun50i_ve_config *c);
++
++/*
++ * kjpeg, kheaders and kstream: kernel buffers in place of the request's
++ * user pointers, or NULL to use those.
++ */
++int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req,
++		   const void *kjpeg);
+ 
+ int ve_h264_alloc(struct ve_session *s);
+ void ve_h264_free(struct ve_session *s);
+-int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req);
++int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req,
++		   const u8 *kheaders, void *kstream);
+ u32 ve_h264_stream_bytes(struct ve_session *s);
+ 
+ #endif
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve_h264.c b/drivers/misc/sun50i-ve/sun50i_ve_h264.c
+index 3b50d0e8c..1160c5607 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve_h264.c
++++ b/drivers/misc/sun50i-ve/sun50i_ve_h264.c
+@@ -230,7 +230,8 @@ static bool ve_h264_nal_ok(u8 header, bool last, bool key)
+ }
+ 
+ /* The request's units, copied once, checked, as the plan takes them. */
+-static u32 ve_h264_units(struct ve_h264 *h, struct sun50i_ve_encode *req)
++static u32 ve_h264_units(struct ve_h264 *h, struct sun50i_ve_encode *req,
++			 const u8 *kheaders)
+ {
+ 	unsigned int i, off = 0, total = 0;
+ 	bool key = req->flags & SUN50I_VE_ENC_KEY;
+@@ -250,7 +251,10 @@ static u32 ve_h264_units(struct ve_h264 *h, struct sun50i_ve_encode *req)
+ 		total += DIV_ROUND_UP(bits, 8);
+ 	}
+ 
+-	if (copy_from_user(h->headers, u64_to_user_ptr(req->headers), total))
++	if (kheaders)
++		memcpy(h->headers, kheaders, total);
++	else if (copy_from_user(h->headers, u64_to_user_ptr(req->headers),
++				total))
+ 		return SUN50I_VE_ST_FAULT;
+ 
+ 	for (i = 0; i < req->num_units; i++) {
+@@ -329,7 +333,8 @@ static void ve_h264_failed(struct ve_h264 *h, const struct ve_enc_pass *pass)
+ 	}
+ }
+ 
+-int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req)
++int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req,
++		   const u8 *kheaders, void *kstream)
+ {
+ 	struct ve_dev *ve = s->ve;
+ 	struct ve_h264 *h = s->h264;
+@@ -346,12 +351,12 @@ int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req)
+ 	    req->cabac_init_idc > 2 || req->deblocking_filter_idc > 2 ||
+ 	    req->alpha_offset_div2 < -6 || req->alpha_offset_div2 > 6 ||
+ 	    req->beta_offset_div2 < -6 || req->beta_offset_div2 > 6 ||
+-	    req->stream_capacity < h->geometry.stream_bytes) {
++	    (!kstream && req->stream_capacity < h->geometry.stream_bytes)) {
+ 		req->status = SUN50I_VE_ST_INVALID;
+ 		return 0;
+ 	}
+ 
+-	req->status = ve_h264_units(h, req);
++	req->status = ve_h264_units(h, req, kheaders);
+ 	if (req->status)
+ 		return 0;
+ 
+@@ -420,6 +425,9 @@ int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req)
+ 				      SUN50I_VE_ST_ENGINE_ERROR;
+ 		else if (!bits || (bits & 7) || bits / 8 > h->stream.size)
+ 			req->status = SUN50I_VE_ST_ENGINE_ERROR;
++		/* A kernel buffer may be smaller than the stream buffer. */
++		else if (kstream && bits / 8 > req->stream_capacity)
++			req->status = SUN50I_VE_ST_STREAM_FULL;
+ 	} else {
+ 		req->status = ret == -ETIMEDOUT ? SUN50I_VE_ST_TIMEOUT :
+ 						  SUN50I_VE_ST_ENGINE_ERROR;
+@@ -442,8 +450,10 @@ int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req)
+ 	h->stream_read = bits / 8;
+ 	dma_sync_single_for_cpu(ve->dev, h->stream.dma, h->stream_read,
+ 				DMA_FROM_DEVICE);
+-	if (copy_to_user(u64_to_user_ptr(req->stream), h->stream.vaddr,
+-			 bits / 8)) {
++	if (kstream) {
++		memcpy(kstream, h->stream.vaddr, bits / 8);
++	} else if (copy_to_user(u64_to_user_ptr(req->stream), h->stream.vaddr,
++				bits / 8)) {
+ 		ve_h264_failed(h, &pass);
+ 		req->status = SUN50I_VE_ST_FAULT;
+ 		memset(req->stat, 0, sizeof(req->stat));
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve_jpeg.c b/drivers/misc/sun50i-ve/sun50i_ve_jpeg.c
+index c633ee1aa..35caf7877 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve_jpeg.c
++++ b/drivers/misc/sun50i-ve/sun50i_ve_jpeg.c
+@@ -270,7 +270,8 @@ static void ve_jpeg_program(struct ve_session *s, struct ve_jpeg *j,
+ 	ve_write(ve, VE_MPEG_CTRL, reg);
+ }
+ 
+-int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req)
++int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req,
++		   const void *kjpeg)
+ {
+ 	struct ve_dev *ve = s->ve;
+ 	struct ve_jpeg *j;
+@@ -278,8 +279,14 @@ int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req)
+ 	u64 ns;
+ 	int ret;
+ 
+-	if (copy_from_user(s->jpeg.vaddr, u64_to_user_ptr(req->jpeg),
+-			   req->jpeg_bytes)) {
++	/*
++	 * Parsed and decoded from the session's own copy, which nothing else
++	 * can change in the meantime.
++	 */
++	if (kjpeg)
++		memcpy(s->jpeg.vaddr, kjpeg, req->jpeg_bytes);
++	else if (copy_from_user(s->jpeg.vaddr, u64_to_user_ptr(req->jpeg),
++				req->jpeg_bytes)) {
+ 		req->status = SUN50I_VE_ST_FAULT;
+ 		return 0;
+ 	}

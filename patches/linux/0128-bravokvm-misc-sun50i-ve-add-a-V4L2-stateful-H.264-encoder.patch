@@ -1,0 +1,1401 @@
+From bd7d8397b7e141dbfae0a3e82e0e458bff98069f Mon Sep 17 00:00:00 2001
+From: Hashem Amireh <30195447+hashemamireh@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:05:51 -0500
+Subject: [PATCH 2/2] misc: sun50i-ve: add a V4L2 stateful H.264 encoder
+
+Programs that encode H.264 through V4L2 (ustreamer, GStreamer's
+v4l2h264enc) expect a stateful memory-to-memory encoder, as on the
+Raspberry Pi: frames in on the OUTPUT queue, an Annex B stream out on the
+CAPTURE queue, the driver writing the parameter sets and choosing the QP.
+
+Add one to this driver at /dev/video11 (the Pi's number, ustreamer's
+default). It takes JPEG and Motion JPEG frames, since capture chips like
+the BliKVM v4's MS2131 give those: each frame is decoded into a surface of
+the session and that surface is encoded, so no pixel goes through the
+processor. Every open file is a session of the engine and counts against
+VE_MAX_SESSIONS with those of the misc device.
+
+The driver writes SPS, PPS and slice headers (ITU-T H.264 7.3): Constrained
+Baseline with CAVLC or Main with CABAC, the level raised to what the frame
+size needs, VUI with full-range BT.601 colour (the JPEG's samples are kept
+as they are) and no frame reordering. Rate control picks one QP per frame
+from the last P frame's size against the bits left for the bitrate, within
+the minimum and maximum QP. Controls: bitrate, bitrate mode, GOP size and
+I period (0: key frames only on request), profile, level, minimum and
+maximum QP, repeat sequence header, force key frame, header mode.
+
+A frame whose JPEG does not decode (a capture's first frame often is cut
+short) does not end the stream: the last good picture, black before the
+first one, is encoded again, so every OUTPUT buffer gives a CAPTURE buffer
+with its timestamp. A frame that cannot be encoded returns both buffers
+with the error flag. Draining with V4L2_ENC_CMD_STOP is supported.
+
+The queues use vmalloc buffers: the job copies the JPEG into the session's
+own buffer before parsing it and copies the stream out, so the engine
+reaches only the session's buffers, as with the misc device. The job runs
+on an ordered workqueue, since decoding and encoding wait for the engine.
+---
+ drivers/misc/sun50i-ve/Kconfig          |    6 +
+ drivers/misc/sun50i-ve/Makefile         |    3 +-
+ drivers/misc/sun50i-ve/sun50i_ve.c      |    7 +
+ drivers/misc/sun50i-ve/sun50i_ve.h      |    5 +
+ drivers/misc/sun50i-ve/sun50i_ve_v4l2.c | 1269 +++++++++++++++++++++++
+ 5 files changed, 1289 insertions(+), 1 deletion(-)
+ create mode 100644 drivers/misc/sun50i-ve/sun50i_ve_v4l2.c
+
+diff --git a/drivers/misc/sun50i-ve/Kconfig b/drivers/misc/sun50i-ve/Kconfig
+index 0d1167246..dc9e956e8 100644
+--- a/drivers/misc/sun50i-ve/Kconfig
++++ b/drivers/misc/sun50i-ve/Kconfig
+@@ -6,6 +6,8 @@ config SUN50I_VE
+ 	depends on !VIDEO_SUNXI_CEDRUS
+ 	select SUNXI_SRAM
+ 	select V4L2_JPEG_HELPER
++	select V4L2_MEM2MEM_DEV
++	select VIDEOBUF2_VMALLOC
+ 	help
+ 	  Driver for the video engine of the Allwinner H616. It decodes
+ 	  baseline JPEG frames into NV12 pictures that the kernel owns and
+@@ -13,5 +15,9 @@ config SUN50I_VE
+ 	  character device (include/uapi/linux/sun50i-ve.h). User space
+ 	  writes the H.264 headers and does rate control.
+ 
++	  It also offers a V4L2 stateful H.264 encoder, /dev/video11, that
++	  takes JPEG or Motion JPEG frames and writes the headers and does
++	  rate control itself, for programs such as ustreamer and GStreamer.
++
+ 	  It binds to the same device tree node as the cedrus decoder, so
+ 	  only one of them can be enabled.
+diff --git a/drivers/misc/sun50i-ve/Makefile b/drivers/misc/sun50i-ve/Makefile
+index d330e5490..da290fb6a 100644
+--- a/drivers/misc/sun50i-ve/Makefile
++++ b/drivers/misc/sun50i-ve/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-$(CONFIG_SUN50I_VE) += sun50i-ve.o
+-sun50i-ve-y := sun50i_ve.o sun50i_ve_jpeg.o sun50i_ve_h264.o ve_enc_plan.o
++sun50i-ve-y := sun50i_ve.o sun50i_ve_jpeg.o sun50i_ve_h264.o ve_enc_plan.o \
++		 sun50i_ve_v4l2.o
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve.c b/drivers/misc/sun50i-ve/sun50i_ve.c
+index 246d384ac..2954ca799 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve.c
++++ b/drivers/misc/sun50i-ve/sun50i_ve.c
+@@ -754,6 +754,13 @@ static int ve_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto err_sram;
+ 
++	ret = ve_v4l2_register(ve);
++	if (ret) {
++		dev_err(dev, "cannot register the V4L2 encoder: %d\n", ret);
++		misc_deregister(&ve->misc);
++		goto err_sram;
++	}
++
+ 	dev_info(dev, "id %08x %08x, %u Hz, IOMMU %s\n", ve->hw_id[0],
+ 		 ve->hw_id[1], ve->mod_rate, ve->iommu ? "on" : "off");
+ 
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve.h b/drivers/misc/sun50i-ve/sun50i_ve.h
+index da33bbf19..1e2dbf27d 100644
+--- a/drivers/misc/sun50i-ve/sun50i_ve.h
++++ b/drivers/misc/sun50i-ve/sun50i_ve.h
+@@ -183,6 +183,8 @@ struct ve_buf {
+ 	struct sg_table *sgt;
+ };
+ 
++struct ve_v4l2;
++
+ struct ve_dev {
+ 	struct device *dev;
+ 	void __iomem *regs;
+@@ -191,6 +193,7 @@ struct ve_dev {
+ 	struct clk *ram_clk;
+ 	struct reset_control *rstc;
+ 	struct miscdevice misc;
++	struct ve_v4l2 *v4l2;
+ 	bool iommu;
+ 	u32 hw_version;
+ 	u32 hw_id[2];
+@@ -257,6 +260,8 @@ u32 ve_configure(struct ve_session *s, struct sun50i_ve_config *c);
+ int ve_jpeg_decode(struct ve_session *s, struct sun50i_ve_decode *req,
+ 		   const void *kjpeg);
+ 
++int ve_v4l2_register(struct ve_dev *ve);
++
+ int ve_h264_alloc(struct ve_session *s);
+ void ve_h264_free(struct ve_session *s);
+ int ve_h264_encode(struct ve_session *s, struct sun50i_ve_encode *req,
+diff --git a/drivers/misc/sun50i-ve/sun50i_ve_v4l2.c b/drivers/misc/sun50i-ve/sun50i_ve_v4l2.c
+new file mode 100644
+index 000000000..b9a2184f5
+--- /dev/null
++++ b/drivers/misc/sun50i-ve/sun50i_ve_v4l2.c
+@@ -0,0 +1,1269 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Allwinner H616 video engine: V4L2 stateful H.264 encoder.
++ *
++ * A memory-to-memory video device, /dev/video11 like the Raspberry Pi's
++ * encoder: JPEG or Motion JPEG frames go in on the OUTPUT queue, an H.264
++ * Annex B stream comes out on the CAPTURE queue, one access unit per frame
++ * (Documentation/userspace-api/media/v4l/dev-encoder.rst). Each frame is
++ * decoded by the engine into a surface of the session and that surface is
++ * encoded, so the processor never touches the pixels. A capture chip that
++ * gives MJPEG (as the BliKVM v4's MS2131 does) needs no decoding in software.
++ *
++ * The kernel writes the SPS, PPS and slice headers (ITU-T H.264 7.3) and
++ * picks each frame's QP (rate control); the engine writes the slice data.
++ *
++ * A frame whose JPEG cannot be decoded does not stop the stream: the last
++ * good picture is encoded again (nearly free as a P frame), so every OUTPUT
++ * buffer gives a CAPTURE buffer with its timestamp. Before the first good
++ * picture that is a black one.
++ */
++
++#include <linux/dma-mapping.h>
++#include <linux/int_log.h>
++#include <linux/sizes.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++#include <media/v4l2-ctrls.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-event.h>
++#include <media/v4l2-ioctl.h>
++#include <media/v4l2-mem2mem.h>
++#include <media/videobuf2-vmalloc.h>
++
++#include "sun50i_ve.h"
++
++#define VE_V4L2_NAME		"sun50i-ve-enc"
++#define VE_V4L2_VIDEO_NR	11
++#define VE_V4L2_SURFACES	2
++#define VE_V4L2_MIN_CAP_SIZE	SZ_512K
++#define VE_V4L2_DEF_CAP_SIZE	SZ_2M
++#define VE_V4L2_MAX_CAP_SIZE	SZ_4M
++#define VE_V4L2_LOG2_MAX_FRAME_NUM	8
++#define VE_V4L2_FIRST_QP	28
++
++struct ve_v4l2 {
++	struct ve_dev *ve;
++	struct v4l2_device v4l2_dev;
++	struct video_device vdev;
++	struct v4l2_m2m_dev *m2m_dev;
++	struct workqueue_struct *wq;
++	/* Serialises the ioctls of the video device. */
++	struct mutex lock;
++};
++
++/* Encoder settings, written by s_ctrl and read by the job. */
++struct ve_v4l2_params {
++	u32 bitrate;
++	u32 gop;
++	u32 level_idc;
++	u32 min_qp;
++	u32 max_qp;
++	bool cabac;
++	bool repeat_headers;
++};
++
++struct ve_v4l2_bits {
++	u8 buf[SUN50I_VE_MAX_UNIT_BYTES];
++	unsigned int n;
++	bool overflow;
++};
++
++struct ve_v4l2_ctx {
++	struct v4l2_fh fh;
++	struct ve_v4l2 *v;
++	/* An engine session, held from the first STREAMON to release. */
++	struct ve_session s;
++	bool has_session;
++	struct work_struct work;
++	struct v4l2_ctrl_handler hdl;
++	/* Lock of both vb2 queues. */
++	struct mutex vb_lock;
++
++	/* Formats; S_FMT is refused while the queue has buffers. */
++	u32 src_fourcc;
++	u32 width;
++	u32 height;
++	u32 src_size;
++	u32 dst_size;
++	struct v4l2_fract tpf;
++	enum v4l2_colorspace colorspace;
++	enum v4l2_xfer_func xfer_func;
++	enum v4l2_ycbcr_encoding ycbcr_enc;
++	enum v4l2_quantization quantization;
++	u32 out_seq;
++	u32 cap_seq;
++
++	struct ve_v4l2_params p;
++	bool force_key;
++
++	/* Encoder state: used only by the job, which runs alone. */
++	bool configured;
++	u32 cfg_width;
++	u32 cfg_height;
++	bool cfg_cabac;
++	unsigned int cur;	/* surface with the last good picture */
++	bool need_key;
++	bool params_sent;
++	u32 since_key;
++	u32 frame_num;
++	u32 idr_pic_id;
++	u32 ref_pass;
++	/* Rate control. */
++	int qp;
++	s64 fullness;		/* bits sent beyond the target so far */
++	u32 last_p_bits;
++	/* Header units of the next frame. */
++	struct ve_v4l2_bits units[SUN50I_VE_MAX_UNITS];
++	u8 headers[SUN50I_VE_MAX_UNITS * SUN50I_VE_MAX_UNIT_BYTES];
++};
++
++static const struct v4l2_event ve_v4l2_eos = {
++	.type = V4L2_EVENT_EOS,
++};
++
++static struct ve_v4l2_ctx *file_to_ctx(struct file *file)
++{
++	return container_of(file_to_v4l2_fh(file), struct ve_v4l2_ctx, fh);
++}
++
++/* --- H.264 headers ------------------------------------------------------- */
++
++static void ve_bits_put(struct ve_v4l2_bits *b, unsigned int nbits, u32 v)
++{
++	while (nbits--) {
++		if (b->n >= 8 * sizeof(b->buf)) {
++			b->overflow = true;
++			return;
++		}
++		if ((v >> nbits) & 1)
++			b->buf[b->n / 8] |= 0x80 >> (b->n % 8);
++		b->n++;
++	}
++}
++
++/* ue(v), 9.1: leading zeros, then codeNum + 1 in binary. */
++static void ve_bits_ue(struct ve_v4l2_bits *b, u32 v)
++{
++	u64 x = (u64)v + 1;
++	unsigned int len = fls64(x) - 1;
++
++	ve_bits_put(b, len, 0);
++	if (len + 1 > 32) {
++		ve_bits_put(b, len + 1 - 32, x >> 32);
++		ve_bits_put(b, 32, (u32)x);
++	} else {
++		ve_bits_put(b, len + 1, (u32)x);
++	}
++}
++
++/* se(v), 9.1.1. */
++static void ve_bits_se(struct ve_v4l2_bits *b, int v)
++{
++	ve_bits_ue(b, v > 0 ? 2 * (u32)v - 1 : 2 * (u32)(-v));
++}
++
++/* rbsp_trailing_bits(), 7.3.2.11. */
++static void ve_bits_trailing(struct ve_v4l2_bits *b)
++{
++	ve_bits_put(b, 1, 1);
++	while (b->n % 8)
++		ve_bits_put(b, 1, 0);
++}
++
++/* The lowest level whose MaxFS (Table A-1) holds the frame. */
++static u32 ve_v4l2_min_level(u32 mbs)
++{
++	static const struct { u32 max_fs, level_idc; } levels[] = {
++		{ 99, 10 }, { 396, 20 }, { 792, 21 }, { 1620, 30 },
++		{ 3600, 31 }, { 5120, 32 }, { 8192, 40 }, { 8704, 42 },
++		{ 22080, 50 },
++	};
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(levels); i++)
++		if (mbs <= levels[i].max_fs)
++			return levels[i].level_idc;
++	return 51;
++}
++
++static void ve_v4l2_write_sps(struct ve_v4l2_ctx *ctx, struct ve_v4l2_bits *b,
++			      const struct ve_v4l2_params *p)
++{
++	u32 mbw = DIV_ROUND_UP(ctx->cfg_width, 16);
++	u32 mbh = DIV_ROUND_UP(ctx->cfg_height, 16);
++	/* CropUnitX and CropUnitY are 2 for 4:2:0 frames. */
++	u32 crop_r = (mbw * 16 - ctx->cfg_width) / 2;
++	u32 crop_b = (mbh * 16 - ctx->cfg_height) / 2;
++
++	ve_bits_put(b, 8, 0x67);		/* nal_ref_idc 3, SPS */
++	if (p->cabac) {
++		ve_bits_put(b, 8, 77);		/* Main */
++		ve_bits_put(b, 8, 0x40);	/* constraint_set1 */
++	} else {
++		ve_bits_put(b, 8, 66);		/* Baseline */
++		ve_bits_put(b, 8, 0xc0);	/* set0+1: Constrained Baseline */
++	}
++	ve_bits_put(b, 8, max(p->level_idc, ve_v4l2_min_level(mbw * mbh)));
++	ve_bits_ue(b, 0);			/* seq_parameter_set_id */
++	ve_bits_ue(b, VE_V4L2_LOG2_MAX_FRAME_NUM - 4);
++	ve_bits_ue(b, 2);			/* pic_order_cnt_type */
++	ve_bits_ue(b, 1);			/* max_num_ref_frames */
++	ve_bits_put(b, 1, 0);			/* gaps_in_frame_num_allowed */
++	ve_bits_ue(b, mbw - 1);
++	ve_bits_ue(b, mbh - 1);
++	ve_bits_put(b, 1, 1);			/* frame_mbs_only_flag */
++	ve_bits_put(b, 1, 1);			/* direct_8x8_inference_flag */
++	if (crop_r || crop_b) {
++		ve_bits_put(b, 1, 1);		/* frame_cropping_flag */
++		ve_bits_ue(b, 0);
++		ve_bits_ue(b, crop_r);
++		ve_bits_ue(b, 0);
++		ve_bits_ue(b, crop_b);
++	} else {
++		ve_bits_put(b, 1, 0);
++	}
++
++	ve_bits_put(b, 1, 1);			/* vui_parameters_present_flag */
++	ve_bits_put(b, 1, 0);			/* aspect_ratio_info_present_flag */
++	ve_bits_put(b, 1, 0);			/* overscan_info_present_flag */
++	/*
++	 * The surface holds the JPEG's samples as they are: JFIF, full range
++	 * with BT.601 coefficients, of an sRGB picture.
++	 */
++	ve_bits_put(b, 1, 1);			/* video_signal_type_present_flag */
++	ve_bits_put(b, 3, 5);			/* video_format: unspecified */
++	ve_bits_put(b, 1, 1);			/* video_full_range_flag */
++	ve_bits_put(b, 1, 1);			/* colour_description_present_flag */
++	ve_bits_put(b, 8, 1);			/* colour_primaries: BT.709 */
++	ve_bits_put(b, 8, 13);			/* transfer_characteristics: sRGB */
++	ve_bits_put(b, 8, 6);			/* matrix_coefficients: BT.601 */
++	ve_bits_put(b, 1, 0);			/* chroma_loc_info_present_flag */
++	ve_bits_put(b, 1, 0);			/* timing_info_present_flag */
++	ve_bits_put(b, 1, 0);			/* nal_hrd_parameters_present_flag */
++	ve_bits_put(b, 1, 0);			/* vcl_hrd_parameters_present_flag */
++	ve_bits_put(b, 1, 0);			/* pic_struct_present_flag */
++	/* No reordering: a decoder may show each frame at once. */
++	ve_bits_put(b, 1, 1);			/* bitstream_restriction_flag */
++	ve_bits_put(b, 1, 1);			/* motion_vectors_over_pic_boundaries */
++	ve_bits_ue(b, 2);			/* max_bytes_per_pic_denom */
++	ve_bits_ue(b, 1);			/* max_bits_per_mb_denom */
++	ve_bits_ue(b, 15);			/* log2_max_mv_length_horizontal */
++	ve_bits_ue(b, 15);			/* log2_max_mv_length_vertical */
++	ve_bits_ue(b, 0);			/* max_num_reorder_frames */
++	ve_bits_ue(b, 1);			/* max_dec_frame_buffering */
++	ve_bits_trailing(b);
++}
++
++/* The values sun50i-ve.h requires of the PPS. */
++static void ve_v4l2_write_pps(struct ve_v4l2_bits *b,
++			      const struct ve_v4l2_params *p)
++{
++	ve_bits_put(b, 8, 0x68);		/* nal_ref_idc 3, PPS */
++	ve_bits_ue(b, 0);			/* pic_parameter_set_id */
++	ve_bits_ue(b, 0);			/* seq_parameter_set_id */
++	ve_bits_put(b, 1, p->cabac);		/* entropy_coding_mode_flag */
++	ve_bits_put(b, 1, 0);			/* bottom_field_pic_order... */
++	ve_bits_ue(b, 0);			/* num_slice_groups_minus1 */
++	ve_bits_ue(b, 0);			/* num_ref_idx_l0_default_minus1 */
++	ve_bits_ue(b, 0);			/* num_ref_idx_l1_default_minus1 */
++	ve_bits_put(b, 1, 0);			/* weighted_pred_flag */
++	ve_bits_put(b, 2, 0);			/* weighted_bipred_idc */
++	ve_bits_se(b, 0);			/* pic_init_qp_minus26 */
++	ve_bits_se(b, 0);			/* pic_init_qs_minus26 */
++	ve_bits_se(b, 0);			/* chroma_qp_index_offset */
++	ve_bits_put(b, 1, 1);			/* deblocking_filter_control_present */
++	ve_bits_put(b, 1, 0);			/* constrained_intra_pred_flag */
++	ve_bits_put(b, 1, 0);			/* redundant_pic_cnt_present_flag */
++	ve_bits_trailing(b);
++}
++
++/* The slice header up to its last element; the engine adds the data. */
++static void ve_v4l2_write_slice(struct ve_v4l2_ctx *ctx,
++				struct ve_v4l2_bits *b,
++				const struct ve_v4l2_params *p, bool key,
++				const struct sun50i_ve_encode *e)
++{
++	ve_bits_put(b, 8, key ? 0x65 : 0x61);	/* nal_ref_idc 3, IDR or not */
++	ve_bits_ue(b, 0);			/* first_mb_in_slice */
++	ve_bits_ue(b, key ? 7 : 5);		/* slice_type: I or P, all alike */
++	ve_bits_ue(b, 0);			/* pic_parameter_set_id */
++	ve_bits_put(b, VE_V4L2_LOG2_MAX_FRAME_NUM, ctx->frame_num);
++	if (key) {
++		ve_bits_ue(b, ctx->idr_pic_id);
++	} else {
++		ve_bits_put(b, 1, 0);		/* num_ref_idx_active_override */
++		ve_bits_put(b, 1, 0);		/* ref_pic_list_modification_l0 */
++	}
++	/* dec_ref_pic_marking() */
++	if (key) {
++		ve_bits_put(b, 1, 0);		/* no_output_of_prior_pics_flag */
++		ve_bits_put(b, 1, 0);		/* long_term_reference_flag */
++	} else {
++		ve_bits_put(b, 1, 0);		/* adaptive_ref_pic_marking_mode */
++	}
++	if (p->cabac && !key)
++		ve_bits_ue(b, e->cabac_init_idc);
++	ve_bits_se(b, (int)e->qp - 26);		/* slice_qp_delta */
++	ve_bits_ue(b, e->deblocking_filter_idc);
++	if (e->deblocking_filter_idc != 1) {
++		ve_bits_se(b, e->alpha_offset_div2);
++		ve_bits_se(b, e->beta_offset_div2);
++	}
++}
++
++/* --- rate control ---------------------------------------------------------- */
++
++static u32 ve_v4l2_target_bits(struct ve_v4l2_ctx *ctx,
++			       const struct ve_v4l2_params *p)
++{
++	u64 t = div_u64((u64)p->bitrate * ctx->tpf.numerator,
++			ctx->tpf.denominator);
++
++	return clamp_t(u64, t, 1000, U32_MAX / 8);
++}
++
++/*
++ * One QP for the next frame, from the size of the last P frame at the
++ * current QP and the bits left: a frame's size roughly halves for each 6
++ * steps of QP. Overspending is paid back over about 8 frames; the QP goes up
++ * by at most 6 per frame and down by at most 2, which keeps it steady.
++ */
++static void ve_v4l2_rate_control(struct ve_v4l2_ctx *ctx,
++				 const struct ve_v4l2_params *p, u32 bits,
++				 bool key)
++{
++	u32 target = ve_v4l2_target_bits(ctx, p);
++	s64 want, limit = max_t(s64, p->bitrate, target);
++	u32 pred;
++	int dq;
++
++	ctx->fullness = clamp_t(s64, ctx->fullness + bits - target,
++				-limit / 2, 2 * limit);
++	if (!key)
++		ctx->last_p_bits = bits;
++	pred = ctx->last_p_bits ? ctx->last_p_bits : bits;
++
++	want = clamp_t(s64, target - ctx->fullness / 8, target / 4,
++		       (s64)target * 4);
++	dq = DIV_ROUND_CLOSEST(6 * ((s64)intlog2(max(pred, 1U)) -
++				    (s64)intlog2((u32)max_t(s64, want, 1))),
++			       1 << 24);
++	ctx->qp += clamp(dq, -2, 6);
++}
++
++static int ve_v4l2_clamp_qp(int qp, const struct ve_v4l2_params *p)
++{
++	int lo = min(p->min_qp, p->max_qp), hi = p->max_qp;
++
++	return clamp(qp, lo, hi);
++}
++
++/* --- the job --------------------------------------------------------------- */
++
++static void ve_v4l2_params(struct ve_v4l2_ctx *ctx, struct ve_v4l2_params *p)
++{
++	p->bitrate = READ_ONCE(ctx->p.bitrate);
++	p->gop = READ_ONCE(ctx->p.gop);
++	p->level_idc = READ_ONCE(ctx->p.level_idc);
++	p->min_qp = READ_ONCE(ctx->p.min_qp);
++	p->max_qp = READ_ONCE(ctx->p.max_qp);
++	p->cabac = READ_ONCE(ctx->p.cabac);
++	p->repeat_headers = READ_ONCE(ctx->p.repeat_headers);
++}
++
++/* Black in full range: Y 0, Cb and Cr 128. */
++static void ve_v4l2_black(struct ve_v4l2_ctx *ctx, struct ve_buf *buf)
++{
++	struct ve_session *s = &ctx->s;
++
++	memset(buf->vaddr, 0, s->chroma_offset);
++	memset(buf->vaddr + s->chroma_offset, 0x80,
++	       s->surface_bytes - s->chroma_offset);
++	dma_sync_sgtable_for_device(s->ve->dev, buf->sgt, DMA_BIDIRECTIONAL);
++}
++
++static int ve_v4l2_configure(struct ve_v4l2_ctx *ctx,
++			     const struct ve_v4l2_params *p)
++{
++	struct sun50i_ve_config c = {
++		.width = ctx->width,
++		.height = ctx->height,
++		.flags = SUN50I_VE_CONFIG_ENCODE |
++			 (p->cabac ? SUN50I_VE_CONFIG_CABAC : 0),
++		.num_surfaces = VE_V4L2_SURFACES,
++	};
++	unsigned int i;
++
++	if (ctx->configured && ctx->cfg_width == ctx->width &&
++	    ctx->cfg_height == ctx->height && ctx->cfg_cabac == p->cabac)
++		return 0;
++
++	ctx->configured = false;
++	if (ve_configure(&ctx->s, &c) != SUN50I_VE_ST_OK) {
++		v4l2_err(&ctx->v->v4l2_dev, "cannot configure %ux%u\n",
++			 ctx->width, ctx->height);
++		return -ENOMEM;
++	}
++	for (i = 0; i < VE_V4L2_SURFACES; i++)
++		ve_v4l2_black(ctx, &ctx->s.surfaces[i]);
++
++	ctx->configured = true;
++	ctx->cfg_width = ctx->width;
++	ctx->cfg_height = ctx->height;
++	ctx->cfg_cabac = p->cabac;
++	ctx->cur = 0;
++	ctx->need_key = true;
++	ctx->params_sent = false;
++	ctx->ref_pass = 0;
++	ctx->since_key = 0;
++	ctx->frame_num = 0;
++	ctx->qp = ve_v4l2_clamp_qp(VE_V4L2_FIRST_QP, p);
++	ctx->fullness = 0;
++	ctx->last_p_bits = 0;
++	return 0;
++}
++
++/* Decode the JPEG of src, encode a picture into dst. */
++static int ve_v4l2_frame(struct ve_v4l2_ctx *ctx, struct vb2_v4l2_buffer *src,
++			 struct vb2_v4l2_buffer *dst)
++{
++	struct sun50i_ve_decode d = {};
++	struct sun50i_ve_encode e = {};
++	struct ve_v4l2_params p;
++	const void *jpeg = vb2_plane_vaddr(&src->vb2_buf, 0);
++	u32 jpeg_bytes = vb2_get_plane_payload(&src->vb2_buf, 0);
++	void *out = vb2_plane_vaddr(&dst->vb2_buf, 0);
++	unsigned int i, n = 0, off = 0, next;
++	bool key;
++	int ret;
++
++	vb2_set_plane_payload(&dst->vb2_buf, 0, 0);
++	if (!jpeg || !out)
++		return -EFAULT;
++
++	ve_v4l2_params(ctx, &p);
++	ret = ve_v4l2_configure(ctx, &p);
++	if (ret)
++		return ret;
++
++	next = (ctx->cur + 1) % VE_V4L2_SURFACES;
++	if (jpeg_bytes >= 4 && jpeg_bytes <= VE_MAX_JPEG_BYTES) {
++		d.jpeg_bytes = jpeg_bytes;
++		d.surface = next;
++		ve_jpeg_decode(&ctx->s, &d, jpeg);
++	} else {
++		d.status = SUN50I_VE_ST_INVALID;
++	}
++	if (d.status == SUN50I_VE_ST_OK)
++		ctx->cur = next;
++	else
++		v4l2_dbg(1, 1, &ctx->v->v4l2_dev,
++			 "JPEG of %u bytes not decoded (status %u), repeating the last picture\n",
++			 jpeg_bytes, d.status);
++
++	key = ctx->need_key || xchg(&ctx->force_key, false) ||
++	      (p.gop && ctx->since_key >= p.gop);
++	if (key)
++		ctx->frame_num = 0;
++
++	ctx->qp = ve_v4l2_clamp_qp(ctx->qp, &p);
++	e.flags = key ? SUN50I_VE_ENC_KEY : 0;
++	e.surface = ctx->cur;
++	e.reference_pass = ctx->ref_pass;
++	e.qp = ctx->qp;
++	e.deblocking_filter_idc = 0;
++
++	memset(ctx->units, 0, sizeof(ctx->units));
++	if (key && (p.repeat_headers || !ctx->params_sent)) {
++		ve_v4l2_write_sps(ctx, &ctx->units[n++], &p);
++		ve_v4l2_write_pps(&ctx->units[n++], &p);
++	}
++	ve_v4l2_write_slice(ctx, &ctx->units[n++], &p, key, &e);
++	for (i = 0; i < n; i++) {
++		unsigned int bytes = DIV_ROUND_UP(ctx->units[i].n, 8);
++
++		if (ctx->units[i].overflow)
++			return -EINVAL;
++		memcpy(ctx->headers + off, ctx->units[i].buf, bytes);
++		off += bytes;
++		e.unit_bits[i] = ctx->units[i].n;
++	}
++	e.num_units = n;
++	e.stream_capacity = vb2_plane_size(&dst->vb2_buf, 0);
++
++	ve_h264_encode(&ctx->s, &e, ctx->headers, out);
++	if (e.status != SUN50I_VE_ST_OK) {
++		v4l2_warn(&ctx->v->v4l2_dev,
++			  "%s frame not encoded: status %u, engine %08x\n",
++			  key ? "key" : "P", e.status, e.hw_status);
++		/* Too big: a higher QP next time. */
++		if (e.status == SUN50I_VE_ST_STREAM_FULL)
++			ctx->qp = ve_v4l2_clamp_qp(ctx->qp + 6, &p);
++		return -EIO;
++	}
++
++	/* This pass is sent, so its picture is the next frame's reference. */
++	ctx->ref_pass = e.pass_id;
++	if (key) {
++		ctx->need_key = false;
++		ctx->params_sent = true;
++		ctx->since_key = 0;
++		ctx->idr_pic_id = (ctx->idr_pic_id + 1) % 2;
++	}
++	ctx->since_key++;
++	ctx->frame_num = (ctx->frame_num + 1) %
++			 (1U << VE_V4L2_LOG2_MAX_FRAME_NUM);
++	ve_v4l2_rate_control(ctx, &p, e.bytes_used * 8, key);
++
++	vb2_set_plane_payload(&dst->vb2_buf, 0, e.bytes_used);
++	dst->flags &= ~(V4L2_BUF_FLAG_KEYFRAME | V4L2_BUF_FLAG_PFRAME |
++			V4L2_BUF_FLAG_BFRAME);
++	dst->flags |= key ? V4L2_BUF_FLAG_KEYFRAME : V4L2_BUF_FLAG_PFRAME;
++	return 0;
++}
++
++static void ve_v4l2_work(struct work_struct *work)
++{
++	struct ve_v4l2_ctx *ctx = container_of(work, struct ve_v4l2_ctx, work);
++	struct v4l2_m2m_ctx *m2m_ctx = ctx->fh.m2m_ctx;
++	struct vb2_v4l2_buffer *src, *dst;
++	enum vb2_buffer_state state = VB2_BUF_STATE_DONE;
++
++	src = v4l2_m2m_next_src_buf(m2m_ctx);
++	dst = v4l2_m2m_next_dst_buf(m2m_ctx);
++
++	mutex_lock(&ctx->s.lock);
++	if (ve_v4l2_frame(ctx, src, dst))
++		state = VB2_BUF_STATE_ERROR;
++	mutex_unlock(&ctx->s.lock);
++
++	v4l2_m2m_buf_copy_metadata(src, dst);
++	src->sequence = ctx->out_seq++;
++	dst->sequence = ctx->cap_seq++;
++	dst->field = V4L2_FIELD_NONE;
++	dst->flags &= ~V4L2_BUF_FLAG_LAST;
++	if (v4l2_m2m_is_last_draining_src_buf(m2m_ctx, src)) {
++		dst->flags |= V4L2_BUF_FLAG_LAST;
++		v4l2_event_queue_fh(&ctx->fh, &ve_v4l2_eos);
++		v4l2_m2m_mark_stopped(m2m_ctx);
++	}
++
++	/* Last: after this the context may be released. */
++	v4l2_m2m_buf_done_and_job_finish(ctx->v->m2m_dev, m2m_ctx, state);
++}
++
++static void ve_v4l2_device_run(void *priv)
++{
++	struct ve_v4l2_ctx *ctx = priv;
++
++	queue_work(ctx->v->wq, &ctx->work);
++}
++
++static const struct v4l2_m2m_ops ve_v4l2_m2m_ops = {
++	.device_run = ve_v4l2_device_run,
++};
++
++/* --- formats ------------------------------------------------------------- */
++
++static bool ve_v4l2_src_fourcc(u32 f)
++{
++	return f == V4L2_PIX_FMT_MJPEG || f == V4L2_PIX_FMT_JPEG;
++}
++
++/*
++ * The colour space of the OUTPUT format is the application's; without one
++ * it is JPEG's (the stream's VUI always says JFIF: the engine keeps the
++ * JPEG's samples). The CAPTURE format repeats it.
++ */
++static void ve_v4l2_default_colors(struct v4l2_pix_format_mplane *f)
++{
++	if (f->colorspace == V4L2_COLORSPACE_DEFAULT) {
++		f->colorspace = V4L2_COLORSPACE_JPEG;
++		f->xfer_func = V4L2_XFER_FUNC_DEFAULT;
++		f->ycbcr_enc = V4L2_YCBCR_ENC_DEFAULT;
++		f->quantization = V4L2_QUANTIZATION_DEFAULT;
++	}
++}
++
++static void ve_v4l2_ctx_colors(struct ve_v4l2_ctx *ctx,
++			       struct v4l2_pix_format_mplane *f)
++{
++	f->colorspace = ctx->colorspace;
++	f->xfer_func = ctx->xfer_func;
++	f->ycbcr_enc = ctx->ycbcr_enc;
++	f->quantization = ctx->quantization;
++}
++
++static void ve_v4l2_try_src(struct v4l2_pix_format_mplane *f)
++{
++	u32 size = f->plane_fmt[0].sizeimage;
++
++	if (!ve_v4l2_src_fourcc(f->pixelformat))
++		f->pixelformat = V4L2_PIX_FMT_MJPEG;
++	f->width = clamp_t(u32, ALIGN(f->width, 2), VE_MIN_ENC_WIDTH,
++			   VE_MAX_WIDTH);
++	f->height = clamp_t(u32, ALIGN(f->height, 2), VE_MIN_ENC_HEIGHT,
++			    VE_MAX_HEIGHT);
++	f->field = V4L2_FIELD_NONE;
++	f->num_planes = 1;
++	f->flags = 0;
++	/* A JPEG of a picture is rarely larger than the picture in bytes. */
++	size = max(size, f->width * f->height);
++	memset(f->plane_fmt, 0, sizeof(f->plane_fmt));
++	f->plane_fmt[0].sizeimage = PAGE_ALIGN(min_t(u32, size,
++						    VE_MAX_JPEG_BYTES));
++	ve_v4l2_default_colors(f);
++}
++
++static void ve_v4l2_try_dst(struct ve_v4l2_ctx *ctx,
++			    struct v4l2_pix_format_mplane *f)
++{
++	u32 size = f->plane_fmt[0].sizeimage;
++
++	f->pixelformat = V4L2_PIX_FMT_H264;
++	f->width = ctx->width;
++	f->height = ctx->height;
++	f->field = V4L2_FIELD_NONE;
++	f->num_planes = 1;
++	f->flags = 0;
++	if (!size)
++		size = VE_V4L2_DEF_CAP_SIZE;
++	memset(f->plane_fmt, 0, sizeof(f->plane_fmt));
++	f->plane_fmt[0].sizeimage = PAGE_ALIGN(clamp_t(u32, size,
++		VE_V4L2_MIN_CAP_SIZE, VE_V4L2_MAX_CAP_SIZE));
++	ve_v4l2_ctx_colors(ctx, f);
++}
++
++static void ve_v4l2_get_src(struct ve_v4l2_ctx *ctx,
++			    struct v4l2_pix_format_mplane *f)
++{
++	memset(f, 0, sizeof(*f));
++	f->pixelformat = ctx->src_fourcc;
++	f->width = ctx->width;
++	f->height = ctx->height;
++	f->field = V4L2_FIELD_NONE;
++	f->num_planes = 1;
++	f->plane_fmt[0].sizeimage = ctx->src_size;
++	ve_v4l2_ctx_colors(ctx, f);
++}
++
++static void ve_v4l2_get_dst(struct ve_v4l2_ctx *ctx,
++			    struct v4l2_pix_format_mplane *f)
++{
++	memset(f, 0, sizeof(*f));
++	f->pixelformat = V4L2_PIX_FMT_H264;
++	f->width = ctx->width;
++	f->height = ctx->height;
++	f->field = V4L2_FIELD_NONE;
++	f->num_planes = 1;
++	f->plane_fmt[0].sizeimage = ctx->dst_size;
++	ve_v4l2_ctx_colors(ctx, f);
++}
++
++static int ve_v4l2_querycap(struct file *file, void *priv,
++			    struct v4l2_capability *cap)
++{
++	strscpy(cap->driver, "sun50i-ve", sizeof(cap->driver));
++	strscpy(cap->card, "sun50i-ve H.264 encoder", sizeof(cap->card));
++	strscpy(cap->bus_info, "platform:sun50i-ve", sizeof(cap->bus_info));
++	return 0;
++}
++
++static int ve_v4l2_enum_fmt_out(struct file *file, void *priv,
++				struct v4l2_fmtdesc *f)
++{
++	static const u32 fourcc[] = { V4L2_PIX_FMT_MJPEG, V4L2_PIX_FMT_JPEG };
++
++	if (f->index >= ARRAY_SIZE(fourcc))
++		return -EINVAL;
++	f->pixelformat = fourcc[f->index];
++	return 0;
++}
++
++static int ve_v4l2_enum_fmt_cap(struct file *file, void *priv,
++				struct v4l2_fmtdesc *f)
++{
++	if (f->index)
++		return -EINVAL;
++	f->pixelformat = V4L2_PIX_FMT_H264;
++	return 0;
++}
++
++static int ve_v4l2_enum_framesizes(struct file *file, void *priv,
++				   struct v4l2_frmsizeenum *fs)
++{
++	if (fs->index || (!ve_v4l2_src_fourcc(fs->pixel_format) &&
++			  fs->pixel_format != V4L2_PIX_FMT_H264))
++		return -EINVAL;
++	fs->type = V4L2_FRMSIZE_TYPE_STEPWISE;
++	fs->stepwise.min_width = VE_MIN_ENC_WIDTH;
++	fs->stepwise.max_width = VE_MAX_WIDTH;
++	fs->stepwise.step_width = 2;
++	fs->stepwise.min_height = VE_MIN_ENC_HEIGHT;
++	fs->stepwise.max_height = VE_MAX_HEIGHT;
++	fs->stepwise.step_height = 2;
++	return 0;
++}
++
++static int ve_v4l2_g_fmt_out(struct file *file, void *priv,
++			     struct v4l2_format *f)
++{
++	ve_v4l2_get_src(file_to_ctx(file), &f->fmt.pix_mp);
++	return 0;
++}
++
++static int ve_v4l2_g_fmt_cap(struct file *file, void *priv,
++			     struct v4l2_format *f)
++{
++	ve_v4l2_get_dst(file_to_ctx(file), &f->fmt.pix_mp);
++	return 0;
++}
++
++static int ve_v4l2_try_fmt_out(struct file *file, void *priv,
++			       struct v4l2_format *f)
++{
++	ve_v4l2_try_src(&f->fmt.pix_mp);
++	return 0;
++}
++
++static int ve_v4l2_try_fmt_cap(struct file *file, void *priv,
++			       struct v4l2_format *f)
++{
++	ve_v4l2_try_dst(file_to_ctx(file), &f->fmt.pix_mp);
++	return 0;
++}
++
++static int ve_v4l2_s_fmt_out(struct file *file, void *priv,
++			     struct v4l2_format *f)
++{
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++	struct v4l2_pix_format_mplane *pix = &f->fmt.pix_mp;
++
++	if (vb2_is_busy(v4l2_m2m_get_vq(ctx->fh.m2m_ctx, f->type)))
++		return -EBUSY;
++	ve_v4l2_try_src(pix);
++	ctx->src_fourcc = pix->pixelformat;
++	ctx->width = pix->width;
++	ctx->height = pix->height;
++	ctx->src_size = pix->plane_fmt[0].sizeimage;
++	ctx->colorspace = pix->colorspace;
++	ctx->xfer_func = pix->xfer_func;
++	ctx->ycbcr_enc = pix->ycbcr_enc;
++	ctx->quantization = pix->quantization;
++	return 0;
++}
++
++static int ve_v4l2_s_fmt_cap(struct file *file, void *priv,
++			     struct v4l2_format *f)
++{
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++	struct v4l2_pix_format_mplane *pix = &f->fmt.pix_mp;
++
++	if (vb2_is_busy(v4l2_m2m_get_vq(ctx->fh.m2m_ctx, f->type)))
++		return -EBUSY;
++	ve_v4l2_try_dst(ctx, pix);
++	ctx->dst_size = pix->plane_fmt[0].sizeimage;
++	return 0;
++}
++
++static int ve_v4l2_g_parm(struct file *file, void *priv,
++			  struct v4l2_streamparm *a)
++{
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++
++	if (V4L2_TYPE_IS_OUTPUT(a->type)) {
++		a->parm.output.capability = V4L2_CAP_TIMEPERFRAME;
++		a->parm.output.timeperframe = ctx->tpf;
++	} else {
++		a->parm.capture.capability = V4L2_CAP_TIMEPERFRAME;
++		a->parm.capture.timeperframe = ctx->tpf;
++	}
++	return 0;
++}
++
++static int ve_v4l2_s_parm(struct file *file, void *priv,
++			  struct v4l2_streamparm *a)
++{
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++	struct v4l2_fract *tpf = V4L2_TYPE_IS_OUTPUT(a->type) ?
++				 &a->parm.output.timeperframe :
++				 &a->parm.capture.timeperframe;
++
++	/* 1 to 240 frames per second. */
++	if (!tpf->numerator || !tpf->denominator ||
++	    tpf->denominator > 240 * (u64)tpf->numerator ||
++	    tpf->numerator > tpf->denominator) {
++		tpf->numerator = 1;
++		tpf->denominator = 30;
++	}
++	ctx->tpf = *tpf;
++	return ve_v4l2_g_parm(file, priv, a);
++}
++
++static int ve_v4l2_encoder_cmd(struct file *file, void *priv,
++			       struct v4l2_encoder_cmd *ec)
++{
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++	int ret;
++
++	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, priv, ec);
++	if (ret)
++		return ret;
++	if (!vb2_is_streaming(v4l2_m2m_get_src_vq(ctx->fh.m2m_ctx)))
++		return 0;
++
++	ret = v4l2_m2m_ioctl_encoder_cmd(file, priv, ec);
++	if (ret)
++		return ret;
++
++	if (ec->cmd == V4L2_ENC_CMD_STOP &&
++	    v4l2_m2m_has_stopped(ctx->fh.m2m_ctx))
++		v4l2_event_queue_fh(&ctx->fh, &ve_v4l2_eos);
++	if (ec->cmd == V4L2_ENC_CMD_START &&
++	    v4l2_m2m_has_stopped(ctx->fh.m2m_ctx))
++		vb2_clear_last_buffer_dequeued(
++			v4l2_m2m_get_dst_vq(ctx->fh.m2m_ctx));
++	return 0;
++}
++
++static int ve_v4l2_subscribe_event(struct v4l2_fh *fh,
++				   const struct v4l2_event_subscription *sub)
++{
++	if (sub->type == V4L2_EVENT_EOS)
++		return v4l2_event_subscribe(fh, sub, 0, NULL);
++	return v4l2_ctrl_subscribe_event(fh, sub);
++}
++
++static const struct v4l2_ioctl_ops ve_v4l2_ioctl_ops = {
++	.vidioc_querycap		= ve_v4l2_querycap,
++	.vidioc_enum_fmt_vid_out	= ve_v4l2_enum_fmt_out,
++	.vidioc_enum_fmt_vid_cap	= ve_v4l2_enum_fmt_cap,
++	.vidioc_enum_framesizes		= ve_v4l2_enum_framesizes,
++	.vidioc_g_fmt_vid_out_mplane	= ve_v4l2_g_fmt_out,
++	.vidioc_try_fmt_vid_out_mplane	= ve_v4l2_try_fmt_out,
++	.vidioc_s_fmt_vid_out_mplane	= ve_v4l2_s_fmt_out,
++	.vidioc_g_fmt_vid_cap_mplane	= ve_v4l2_g_fmt_cap,
++	.vidioc_try_fmt_vid_cap_mplane	= ve_v4l2_try_fmt_cap,
++	.vidioc_s_fmt_vid_cap_mplane	= ve_v4l2_s_fmt_cap,
++	.vidioc_g_parm			= ve_v4l2_g_parm,
++	.vidioc_s_parm			= ve_v4l2_s_parm,
++
++	.vidioc_reqbufs			= v4l2_m2m_ioctl_reqbufs,
++	.vidioc_querybuf		= v4l2_m2m_ioctl_querybuf,
++	.vidioc_qbuf			= v4l2_m2m_ioctl_qbuf,
++	.vidioc_dqbuf			= v4l2_m2m_ioctl_dqbuf,
++	.vidioc_prepare_buf		= v4l2_m2m_ioctl_prepare_buf,
++	.vidioc_create_bufs		= v4l2_m2m_ioctl_create_bufs,
++	.vidioc_expbuf			= v4l2_m2m_ioctl_expbuf,
++	.vidioc_streamon		= v4l2_m2m_ioctl_streamon,
++	.vidioc_streamoff		= v4l2_m2m_ioctl_streamoff,
++
++	.vidioc_try_encoder_cmd		= v4l2_m2m_ioctl_try_encoder_cmd,
++	.vidioc_encoder_cmd		= ve_v4l2_encoder_cmd,
++
++	.vidioc_subscribe_event		= ve_v4l2_subscribe_event,
++	.vidioc_unsubscribe_event	= v4l2_event_unsubscribe,
++};
++
++/* --- queues ----------------------------------------------------------------- */
++
++static int ve_v4l2_queue_setup(struct vb2_queue *vq, unsigned int *nbuffers,
++			       unsigned int *nplanes, unsigned int sizes[],
++			       struct device *alloc_devs[])
++{
++	struct ve_v4l2_ctx *ctx = vb2_get_drv_priv(vq);
++	u32 size = V4L2_TYPE_IS_OUTPUT(vq->type) ? ctx->src_size :
++						   ctx->dst_size;
++
++	if (*nplanes)
++		return *nplanes != 1 || sizes[0] < size ? -EINVAL : 0;
++	*nplanes = 1;
++	sizes[0] = size;
++	return 0;
++}
++
++static int ve_v4l2_buf_out_validate(struct vb2_buffer *vb)
++{
++	to_vb2_v4l2_buffer(vb)->field = V4L2_FIELD_NONE;
++	return 0;
++}
++
++static int ve_v4l2_buf_prepare(struct vb2_buffer *vb)
++{
++	struct ve_v4l2_ctx *ctx = vb2_get_drv_priv(vb->vb2_queue);
++	u32 size = V4L2_TYPE_IS_OUTPUT(vb->type) ? ctx->src_size :
++						   ctx->dst_size;
++
++	/* An imported buffer may be smaller than the format asks. */
++	if (!V4L2_TYPE_IS_OUTPUT(vb->type) && vb2_plane_size(vb, 0) < size)
++		return -EINVAL;
++	return 0;
++}
++
++static void ve_v4l2_buf_queue(struct vb2_buffer *vb)
++{
++	struct vb2_v4l2_buffer *vbuf = to_vb2_v4l2_buffer(vb);
++	struct ve_v4l2_ctx *ctx = vb2_get_drv_priv(vb->vb2_queue);
++
++	if (V4L2_TYPE_IS_CAPTURE(vb->type) && vb2_is_streaming(vb->vb2_queue) &&
++	    v4l2_m2m_dst_buf_is_last(ctx->fh.m2m_ctx)) {
++		vb2_set_plane_payload(vb, 0, 0);
++		vbuf->field = V4L2_FIELD_NONE;
++		vbuf->sequence = ctx->cap_seq++;
++		v4l2_m2m_last_buffer_done(ctx->fh.m2m_ctx, vbuf);
++		v4l2_event_queue_fh(&ctx->fh, &ve_v4l2_eos);
++		return;
++	}
++	v4l2_m2m_buf_queue(ctx->fh.m2m_ctx, vbuf);
++}
++
++static int ve_v4l2_start_streaming(struct vb2_queue *q, unsigned int count)
++{
++	struct ve_v4l2_ctx *ctx = vb2_get_drv_priv(q);
++	struct vb2_v4l2_buffer *vbuf;
++	int ret;
++
++	/*
++	 * Opening the device is free; streaming takes one of the engine's
++	 * sessions, and fails with EBUSY when they are all in use.
++	 */
++	if (!ctx->has_session) {
++		ret = ve_session_open(ctx->v->ve, &ctx->s);
++		if (ret) {
++			for (;;) {
++				vbuf = V4L2_TYPE_IS_OUTPUT(q->type) ?
++				       v4l2_m2m_src_buf_remove(ctx->fh.m2m_ctx) :
++				       v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
++				if (!vbuf)
++					break;
++				v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_QUEUED);
++			}
++			return ret;
++		}
++		ctx->has_session = true;
++		ctx->configured = false;
++	}
++
++	v4l2_m2m_update_start_streaming_state(ctx->fh.m2m_ctx, q);
++	if (V4L2_TYPE_IS_OUTPUT(q->type)) {
++		ctx->out_seq = 0;
++		/* No job runs now: a new stream starts with a key frame. */
++		ctx->need_key = true;
++		ctx->params_sent = false;
++	} else {
++		ctx->cap_seq = 0;
++	}
++	return 0;
++}
++
++static void ve_v4l2_stop_streaming(struct vb2_queue *q)
++{
++	struct ve_v4l2_ctx *ctx = vb2_get_drv_priv(q);
++	struct vb2_v4l2_buffer *vbuf;
++
++	for (;;) {
++		vbuf = V4L2_TYPE_IS_OUTPUT(q->type) ?
++		       v4l2_m2m_src_buf_remove(ctx->fh.m2m_ctx) :
++		       v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
++		if (!vbuf)
++			break;
++		v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_ERROR);
++	}
++
++	v4l2_m2m_update_stop_streaming_state(ctx->fh.m2m_ctx, q);
++	if (V4L2_TYPE_IS_OUTPUT(q->type) &&
++	    v4l2_m2m_has_stopped(ctx->fh.m2m_ctx))
++		v4l2_event_queue_fh(&ctx->fh, &ve_v4l2_eos);
++}
++
++static const struct vb2_ops ve_v4l2_qops = {
++	.queue_setup		= ve_v4l2_queue_setup,
++	.buf_out_validate	= ve_v4l2_buf_out_validate,
++	.buf_prepare		= ve_v4l2_buf_prepare,
++	.buf_queue		= ve_v4l2_buf_queue,
++	.start_streaming	= ve_v4l2_start_streaming,
++	.stop_streaming		= ve_v4l2_stop_streaming,
++};
++
++static int ve_v4l2_queue_init(void *priv, struct vb2_queue *src_vq,
++			      struct vb2_queue *dst_vq)
++{
++	struct ve_v4l2_ctx *ctx = priv;
++	int ret;
++
++	/*
++	 * vmalloc buffers: the job copies the JPEG into the session's own
++	 * buffer before parsing it and copies the stream out, so the engine
++	 * never reaches these buffers.
++	 */
++	src_vq->type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
++	src_vq->io_modes = VB2_MMAP | VB2_DMABUF;
++	src_vq->drv_priv = ctx;
++	src_vq->buf_struct_size = sizeof(struct v4l2_m2m_buffer);
++	src_vq->ops = &ve_v4l2_qops;
++	src_vq->mem_ops = &vb2_vmalloc_memops;
++	src_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
++	src_vq->lock = &ctx->vb_lock;
++	ret = vb2_queue_init(src_vq);
++	if (ret)
++		return ret;
++
++	dst_vq->type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
++	dst_vq->io_modes = VB2_MMAP | VB2_DMABUF;
++	dst_vq->drv_priv = ctx;
++	dst_vq->buf_struct_size = sizeof(struct v4l2_m2m_buffer);
++	dst_vq->ops = &ve_v4l2_qops;
++	dst_vq->mem_ops = &vb2_vmalloc_memops;
++	dst_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
++	dst_vq->lock = &ctx->vb_lock;
++	return vb2_queue_init(dst_vq);
++}
++
++/* --- controls ------------------------------------------------------------- */
++
++static u32 ve_v4l2_level_idc(s32 level)
++{
++	static const u8 idc[] = {
++		[V4L2_MPEG_VIDEO_H264_LEVEL_1_0] = 10,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_1B] = 11,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_1_1] = 11,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_1_2] = 12,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_1_3] = 13,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_2_0] = 20,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_2_1] = 21,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_2_2] = 22,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_3_0] = 30,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_3_1] = 31,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_3_2] = 32,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_4_0] = 40,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_4_1] = 41,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_4_2] = 42,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_5_0] = 50,
++		[V4L2_MPEG_VIDEO_H264_LEVEL_5_1] = 51,
++	};
++
++	return level >= 0 && level < ARRAY_SIZE(idc) ? idc[level] : 40;
++}
++
++static int ve_v4l2_s_ctrl(struct v4l2_ctrl *ctrl)
++{
++	struct ve_v4l2_ctx *ctx = container_of(ctrl->handler,
++					       struct ve_v4l2_ctx, hdl);
++
++	switch (ctrl->id) {
++	case V4L2_CID_MPEG_VIDEO_BITRATE:
++		WRITE_ONCE(ctx->p.bitrate, ctrl->val);
++		break;
++	case V4L2_CID_MPEG_VIDEO_GOP_SIZE:
++	case V4L2_CID_MPEG_VIDEO_H264_I_PERIOD:
++		WRITE_ONCE(ctx->p.gop, ctrl->val);
++		break;
++	case V4L2_CID_MPEG_VIDEO_H264_PROFILE:
++		WRITE_ONCE(ctx->p.cabac,
++			   ctrl->val == V4L2_MPEG_VIDEO_H264_PROFILE_MAIN);
++		break;
++	case V4L2_CID_MPEG_VIDEO_H264_LEVEL:
++		WRITE_ONCE(ctx->p.level_idc, ve_v4l2_level_idc(ctrl->val));
++		break;
++	case V4L2_CID_MPEG_VIDEO_H264_MIN_QP:
++		WRITE_ONCE(ctx->p.min_qp, ctrl->val);
++		break;
++	case V4L2_CID_MPEG_VIDEO_H264_MAX_QP:
++		WRITE_ONCE(ctx->p.max_qp, ctrl->val);
++		break;
++	case V4L2_CID_MPEG_VIDEO_REPEAT_SEQ_HEADER:
++		WRITE_ONCE(ctx->p.repeat_headers, ctrl->val);
++		break;
++	case V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME:
++		WRITE_ONCE(ctx->force_key, true);
++		break;
++	default:
++		/* Bitrate mode and header mode have one behaviour each. */
++		break;
++	}
++	return 0;
++}
++
++static const struct v4l2_ctrl_ops ve_v4l2_ctrl_ops = {
++	.s_ctrl = ve_v4l2_s_ctrl,
++};
++
++static int ve_v4l2_ctrls(struct ve_v4l2_ctx *ctx)
++{
++	struct v4l2_ctrl_handler *hdl = &ctx->hdl;
++	const struct v4l2_ctrl_ops *ops = &ve_v4l2_ctrl_ops;
++
++	v4l2_ctrl_handler_init(hdl, 11);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_BITRATE,
++			  25000, 40000000, 1, 5000000);
++	v4l2_ctrl_new_std_menu(hdl, ops, V4L2_CID_MPEG_VIDEO_BITRATE_MODE,
++			       V4L2_MPEG_VIDEO_BITRATE_MODE_CBR, 0,
++			       V4L2_MPEG_VIDEO_BITRATE_MODE_VBR);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_GOP_SIZE,
++			  0, 1000, 1, 30);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_H264_I_PERIOD,
++			  0, 1000, 1, 30);
++	v4l2_ctrl_new_std_menu(hdl, ops, V4L2_CID_MPEG_VIDEO_H264_PROFILE,
++			       V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
++			       ~(BIT(V4L2_MPEG_VIDEO_H264_PROFILE_BASELINE) |
++				 BIT(V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE) |
++				 BIT(V4L2_MPEG_VIDEO_H264_PROFILE_MAIN)),
++			       V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE);
++	v4l2_ctrl_new_std_menu(hdl, ops, V4L2_CID_MPEG_VIDEO_H264_LEVEL,
++			       V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
++			       BIT(V4L2_MPEG_VIDEO_H264_LEVEL_1B),
++			       V4L2_MPEG_VIDEO_H264_LEVEL_4_0);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_H264_MIN_QP,
++			  0, 51, 1, 10);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_H264_MAX_QP,
++			  0, 51, 1, 42);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_REPEAT_SEQ_HEADER,
++			  0, 1, 1, 1);
++	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME,
++			  0, 0, 0, 0);
++	v4l2_ctrl_new_std_menu(hdl, ops, V4L2_CID_MPEG_VIDEO_HEADER_MODE,
++			       V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME,
++			       BIT(V4L2_MPEG_VIDEO_HEADER_MODE_SEPARATE),
++			       V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME);
++	if (hdl->error) {
++		int ret = hdl->error;
++
++		v4l2_ctrl_handler_free(hdl);
++		return ret;
++	}
++	ctx->fh.ctrl_handler = hdl;
++	return v4l2_ctrl_handler_setup(hdl);
++}
++
++/* --- device ------------------------------------------------------------------ */
++
++static int ve_v4l2_open(struct file *file)
++{
++	struct ve_v4l2 *v = video_drvdata(file);
++	struct ve_v4l2_ctx *ctx;
++	int ret;
++
++	ctx = kzalloc(sizeof(*ctx), GFP_KERNEL);
++	if (!ctx)
++		return -ENOMEM;
++
++	v4l2_fh_init(&ctx->fh, video_devdata(file));
++	ctx->v = v;
++	ctx->src_fourcc = V4L2_PIX_FMT_MJPEG;
++	ctx->width = VE_MAX_WIDTH;
++	ctx->height = 1080;
++	ctx->src_size = PAGE_ALIGN(ctx->width * ctx->height);
++	ctx->dst_size = VE_V4L2_DEF_CAP_SIZE;
++	ctx->tpf.numerator = 1;
++	ctx->tpf.denominator = 30;
++	ctx->colorspace = V4L2_COLORSPACE_JPEG;
++	INIT_WORK(&ctx->work, ve_v4l2_work);
++	mutex_init(&ctx->vb_lock);
++
++	ret = ve_v4l2_ctrls(ctx);
++	if (ret)
++		goto err_fh;
++
++	ctx->fh.m2m_ctx = v4l2_m2m_ctx_init(v->m2m_dev, ctx,
++					    ve_v4l2_queue_init);
++	if (IS_ERR(ctx->fh.m2m_ctx)) {
++		ret = PTR_ERR(ctx->fh.m2m_ctx);
++		goto err_ctrls;
++	}
++
++	v4l2_fh_add(&ctx->fh, file);
++	return 0;
++
++err_ctrls:
++	v4l2_ctrl_handler_free(&ctx->hdl);
++err_fh:
++	mutex_destroy(&ctx->vb_lock);
++	v4l2_fh_exit(&ctx->fh);
++	kfree(ctx);
++	return ret;
++}
++
++static int ve_v4l2_release(struct file *file)
++{
++	struct ve_v4l2 *v = video_drvdata(file);
++	struct ve_v4l2_ctx *ctx = file_to_ctx(file);
++
++	v4l2_fh_del(&ctx->fh, file);
++	v4l2_fh_exit(&ctx->fh);
++	mutex_lock(&v->lock);
++	/* Waits for a running job to finish. */
++	v4l2_m2m_ctx_release(ctx->fh.m2m_ctx);
++	mutex_unlock(&v->lock);
++	cancel_work_sync(&ctx->work);
++	v4l2_ctrl_handler_free(&ctx->hdl);
++	if (ctx->has_session)
++		ve_session_close(&ctx->s);
++	mutex_destroy(&ctx->vb_lock);
++	kfree(ctx);
++	return 0;
++}
++
++static const struct v4l2_file_operations ve_v4l2_fops = {
++	.owner		= THIS_MODULE,
++	.open		= ve_v4l2_open,
++	.release	= ve_v4l2_release,
++	.poll		= v4l2_m2m_fop_poll,
++	.unlocked_ioctl	= video_ioctl2,
++	.mmap		= v4l2_m2m_fop_mmap,
++};
++
++int ve_v4l2_register(struct ve_dev *ve)
++{
++	struct device *dev = ve->dev;
++	struct ve_v4l2 *v;
++	struct video_device *vdev;
++	int ret;
++
++	v = devm_kzalloc(dev, sizeof(*v), GFP_KERNEL);
++	if (!v)
++		return -ENOMEM;
++	v->ve = ve;
++	mutex_init(&v->lock);
++
++	v->wq = alloc_ordered_workqueue("sun50i-ve", 0);
++	if (!v->wq)
++		return -ENOMEM;
++
++	ret = v4l2_device_register(dev, &v->v4l2_dev);
++	if (ret)
++		goto err_wq;
++
++	v->m2m_dev = v4l2_m2m_init(&ve_v4l2_m2m_ops);
++	if (IS_ERR(v->m2m_dev)) {
++		ret = PTR_ERR(v->m2m_dev);
++		goto err_v4l2;
++	}
++
++	vdev = &v->vdev;
++	strscpy(vdev->name, VE_V4L2_NAME, sizeof(vdev->name));
++	vdev->fops = &ve_v4l2_fops;
++	vdev->ioctl_ops = &ve_v4l2_ioctl_ops;
++	vdev->release = video_device_release_empty;
++	vdev->lock = &v->lock;
++	vdev->v4l2_dev = &v->v4l2_dev;
++	vdev->vfl_dir = VFL_DIR_M2M;
++	vdev->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
++	video_set_drvdata(vdev, v);
++
++	ret = video_register_device(vdev, VFL_TYPE_VIDEO, VE_V4L2_VIDEO_NR);
++	if (ret)
++		goto err_m2m;
++
++	ve->v4l2 = v;
++	v4l2_info(&v->v4l2_dev, "H.264 encoder at /dev/video%d\n", vdev->num);
++	return 0;
++
++err_m2m:
++	v4l2_m2m_release(v->m2m_dev);
++err_v4l2:
++	v4l2_device_unregister(&v->v4l2_dev);
++err_wq:
++	destroy_workqueue(v->wq);
++	return ret;
++}

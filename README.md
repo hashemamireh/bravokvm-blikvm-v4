@@ -62,6 +62,7 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | Architecture, milestones, open questions |
+| `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (now: ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
@@ -89,6 +90,8 @@ Then the root filesystem and the SD card image. These steps need `gnupg`, `libar
 
 ```sh
 limactl shell builder -- bash "$PWD/scripts/build-rootfs.sh"        # Arch Linux ARM + PiKVM kvmd + v4 overlay
+limactl shell builder -- bash "$PWD/scripts/build-packages.sh"      # our packages (packages/), first time and after changes
+limactl shell builder -- bash "$PWD/scripts/build-rootfs.sh"        # again, so it installs them (it warns while they are missing)
 limactl shell builder -- bash "$PWD/scripts/build-image.sh"         # release -> bravokvm-blikvm-v4.img.xz
 limactl shell builder -- bash "$PWD/scripts/build-image.sh" --dev   # dev     -> bravokvm-blikvm-v4-dev.img.xz
 ```

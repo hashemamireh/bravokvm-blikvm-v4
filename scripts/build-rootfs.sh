@@ -197,8 +197,10 @@ rm -f /boot/config.txt /boot/cmdline.txt
 ln -sf /dev/null /etc/systemd/network/99-default.link   # keep eth0/wlan0 names
 mkdir -p /var/lib/private /var/lib/kvmd/pst /var/lib/kvmd/msd
 chmod 700 /var/lib/private
+# kvmd-janus (WebRTC) and kvmd-media carry the H.264 stream (and audio).
 systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd nftables \
-	kvmd-bootconfig kvmd kvmd-pst kvmd-nginx kvmd-webterm kvmd-otg kvmd-nbd >/dev/null
+	kvmd-bootconfig kvmd kvmd-pst kvmd-nginx kvmd-webterm kvmd-otg kvmd-nbd \
+	kvmd-janus kvmd-media >/dev/null
 systemctl mask systemd-random-seed systemd-update-done man-db.service man-db.timer \
 	dirmngr@etc-pacman.d-gnupg.socket gpg-agent@etc-pacman.d-gnupg.socket \
 	gpg-agent-browser@etc-pacman.d-gnupg.socket gpg-agent-extra@etc-pacman.d-gnupg.socket \
@@ -214,6 +216,25 @@ else
 		|| { echo "installed package set differs from packages.lock"; exit 1; }
 	echo "installed set matches packages.lock exactly"
 fi
+
+# Our own and patched packages (packages/*/PKGBUILD), built by
+# build-packages.sh from this rootfs. They replace the pinned versions, so
+# they come after the lock check. On a first build they do not exist yet:
+# run build-packages.sh, then this script again.
+log "bravoKVM packages (packages/)"
+for d in "$REPO"/packages/*/; do
+	name=$(basename "$d")
+	ver=$(cd "$d" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"')
+	f=$(ls "$OUT/packages/$name-$ver-"*.pkg.tar.* 2>/dev/null | head -1)
+	if [ -z "$f" ]; then
+		echo "WARNING: $name $ver not built (scripts/build-packages.sh): the image keeps $(chroot "$ROOT" pacman -Q "$name")"
+		continue
+	fi
+	install -m644 "$f" "$ROOT/root/"
+	arch-chroot "$ROOT" pacman --noconfirm -U "/root/${f##*/}" >/dev/null
+	rm -f "$ROOT/root/${f##*/}"
+	echo "installed $name $ver (${f##*/}, sha256 $(sha256sum "$f" | cut -c1-16)...)"
+done
 
 umount "$ROOT/var/cache/pacman/pkg"; umount "$ROOT"; trap - EXIT
 
