@@ -245,6 +245,8 @@ Not legal advice: verify before release.
   Users then update the way PiKVM users do: `rw; pacman -Syu; ro`. Re-flashing is then needed only for partition-layout changes.
 
   Decided 2026-12-06: the repo is hosted on **GitHub Releases** (pacman reads a release's assets as a repo: the database and the packages). Packages and the database are signed with a **project key** whose signing subkey is a GitHub Actions secret (`PACKAGES_SIGNING_KEY`, with `PACKAGES_SIGNING_KEY_PASSPHRASE`); the certify-only primary key stays offline with the maintainer. The public key goes in the repo and into the image's pacman keyring, pinned by fingerprint in `versions.env`.
+
+  Key created 2026-12-14: "bravoKVM packages", primary `294B22283CAC56F1666F809B871928224C8485AA` (certify only, kept offline), signing subkey `43B978F73D6BA2F73632A4AD42B6D4B199560C83` (expires 2028-12-14; extend it from the primary before then). Both secrets are set on GitHub. Still to do: commit the public key as `keys/bravokvm-packages.asc`, pin the fingerprint in `versions.env`, and add it to the image's pacman keyring (`pacman-key --add` and `--lsign-key`) before the first release.
 - [ ] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
 - [x] **P1 Smoke test script, run over SSH:**
   - all services active, with no restarts
