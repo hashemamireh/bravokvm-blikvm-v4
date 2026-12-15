@@ -138,6 +138,11 @@ if [ $PROFILE = release ]; then
 	[ -s "$MNT/etc/machine-id" ] && fail "machine-id set"
 	grep -q '^PermitRootLogin yes' "$MNT/etc/ssh/sshd_config" || fail "sshd does not match PiKVM (PermitRootLogin yes)"
 	grep -q '^profile=release$' "$MNT/etc/bravokvm-build" || fail "build label is not release"
+	# Our package repo's key must be in the keyring and trusted (validity f/u),
+	# or devices could never take updates from it.
+	gpg --homedir "$MNT/etc/pacman.d/gnupg" --no-auto-check-trustdb --lock-never --with-colons \
+		--list-keys "$BRAVOKVM_KEY_FPR" 2>/dev/null | awk -F: '/^pub/ { print $2 }' | grep -q '^[fu]$' \
+		|| fail "bravoKVM package key $BRAVOKVM_KEY_FPR not trusted in pacman's keyring"
 	if [ -n "$bad" ]; then
 		umount -R "$MNT"; losetup -d "$LOOP"; trap - EXIT; rm -f "$IMG"
 		echo "release check failed: image deleted"; exit 1

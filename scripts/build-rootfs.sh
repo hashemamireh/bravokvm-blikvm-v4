@@ -133,9 +133,15 @@ if [ -z "$REFRESH" ]; then
 	PACMAN="pacman --config /etc/pacman-snapshot.conf"
 fi
 
+# Our package signing key: the file in the repo must be the pinned key.
+KEYFILE=$REPO/keys/bravokvm-packages.asc
+gpg --show-keys --with-colons "$KEYFILE" | awk -F: '/^pub/ { p = 1; next } p && /^fpr/ { print $10; exit }' \
+	| grep -qx "$BRAVOKVM_KEY_FPR" || { echo "$KEYFILE is not the pinned key $BRAVOKVM_KEY_FPR"; exit 1; }
+install -m644 "$KEYFILE" "$ROOT/root/bravokvm-packages.asc"
+
 log "packages (chroot)"
-arch-chroot "$ROOT" /bin/bash -euo pipefail -s "$PIKVM_REPO_URL" "$PIKVM_KEY_FPR" "$PACMAN" "$REFRESH" <<'CHROOT'
-PIKVM_REPO_URL=$1; PIKVM_KEY_FPR=$2; PACMAN=$3; REFRESH=$4
+arch-chroot "$ROOT" /bin/bash -euo pipefail -s "$PIKVM_REPO_URL" "$PIKVM_KEY_FPR" "$PACMAN" "$REFRESH" "$BRAVOKVM_KEY_FPR" <<'CHROOT'
+PIKVM_REPO_URL=$1; PIKVM_KEY_FPR=$2; PACMAN=$3; REFRESH=$4; BRAVOKVM_KEY_FPR=$5
 retry() { for i in 1 2 3; do "$@" && return 0; echo "retry $i: $*"; sleep 10; done; return 1; }
 sed -i -e 's/^#DisableSandbox/DisableSandbox/' -e 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
 if [ -f /etc/pacman-snapshot.conf ]; then
@@ -149,6 +155,12 @@ pacman-key --keyserver hkps://keyserver.ubuntu.com:443 -r "$PIKVM_KEY_FPR" >/dev
 gpg --homedir /etc/pacman.d/gnupg --with-colons --list-keys "$PIKVM_KEY_FPR" \
 	| grep -q "^fpr:::::::::$PIKVM_KEY_FPR:" || { echo "PiKVM key fingerprint mismatch"; exit 1; }
 pacman-key --lsign-key "$PIKVM_KEY_FPR" >/dev/null
+# bravoKVM's package key, trusted like PiKVM's.
+pacman-key --add /root/bravokvm-packages.asc >/dev/null
+gpg --homedir /etc/pacman.d/gnupg --with-colons --list-keys "$BRAVOKVM_KEY_FPR" \
+	| grep -q "^fpr:::::::::$BRAVOKVM_KEY_FPR:" || { echo "bravoKVM key fingerprint mismatch"; exit 1; }
+pacman-key --lsign-key "$BRAVOKVM_KEY_FPR" >/dev/null
+rm -f /root/bravokvm-packages.asc
 printf '\n[pikvm]\nServer = %s\nSigLevel = Required DatabaseOptional\n' "$PIKVM_REPO_URL" >> /etc/pacman.conf
 if [ -n "$REFRESH" ]; then retry $PACMAN --noconfirm -Syu; else $PACMAN --noconfirm -Syu; fi
 # Our kernel replaces Arch's; drop firmware for hardware the v4 does not have.
@@ -162,6 +174,7 @@ rm -f /boot/config.txt /boot/cmdline.txt /boot/initramfs-linux*.img   # Pi / Arc
 PKGS="kvmd kvmd-webterm pikvm-os-ro openssh sudo vim htop usbutils v4l-utils i2c-tools iw wireless-regdb ethtool nftables linux-firmware-realtek"
 if [ -n "$REFRESH" ]; then retry $PACMAN --noconfirm --needed -S $PKGS; else $PACMAN --noconfirm --needed -S $PKGS; fi
 echo "PiKVM key verified: $PIKVM_KEY_FPR"
+echo "bravoKVM key trusted: $BRAVOKVM_KEY_FPR"
 CHROOT
 rm -rf "$STORE/.snapshot" "$ROOT/etc/pacman-snapshot.conf"
 rm -f "$ROOT"/var/lib/pacman/sync/blikvm-snapshot.*
