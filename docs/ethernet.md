@@ -1,8 +1,40 @@
 # Ethernet on the BliKVM v4
 
-## Resolution (2026-12-05): working, 100 Mbps/Full, stable
+## Resolution (2026-12-07): working, 100 Mbps/Full, stable with every link partner tried
 
-Verified on hardware: no flaps over minutes once the link is up, 0 RX/TX errors, 0% loss pinging the gateway over `eth0`, and DHCP gives an IPv4 address.
+Two things are needed:
+
+1. **AC300 input clock:** the 24 MHz oscillator through PWM5's bypass, `clocks = <&pwm 5>`, from James Hilliard's H616 PWM v12 series (`patches/linux/0027`–`0030`). Without an input clock the AC300 does not answer on MDIO at all.
+2. **The factory TX trim** (`patches/linux/0031`, James Hilliard's "net: phy: xpowers: prevent TX trim wraparound on AC200 and AC300", v2 on netdev). The SID's EPHY calibration code (6 on this board) is a four-bit two's complement TX amplitude trim, which the driver writes to AC300 package control reg `0x06` bits 15:12. Mainline copied the vendor driver's "+3" and wrapped it: 6 + 3 = `0x9`, which is −7, close to the weakest TX level (about 40% less swing). The patch programs the factory 6.
+
+Nothing else: auto MDI/MDI-X and the driver's own tuning values, no local driver properties.
+
+**What the weak TX level did.** The link to most partners was fine (a TP-Link TL-SG105 switch, an Intel I219-V), but a T-Mobile TMO-G4AR gateway dropped it 0.6–0.9 s after most link-ups. How badly depended on the cable: on a long Cat5e cable a workaround (forced MDI and some tuning registers at reset values, the old patch 0040) made it hold; on a short, thin cable nothing did, and only 3–5% of link-ups held.
+
+**With the factory trim** (2026-12-07, straight into the gateway, driver defaults, `upstream/ac300/test-logs/27-v2-long-cable.log` and `28-v2-short-cable.log`):
+
+| | Long cable | Short, thin cable |
+| --- | --- | --- |
+| Restarts where the first link-up held 10 s and pinged | 10/10 | 10/10 |
+| Link drops in the first 75 s after boot (3 boots) | 0, 0, 1 | 0, 0, 0 |
+| Trim with the old driver / with 0031 | `0x9` / `0x6` | `0x9` / `0x6` |
+
+The one drop on the long cable came 7.2 s after link-up and recovered in a second: not the 0.6–0.9 s signature.
+
+**Not needed:** the CCU 25 MHz EPHY clock (`CLK_EMAC_25M`). It is off in the final setup and the link is stable. Patch 0001, which fixes that clock's reported rate, is a correct upstream fix but no longer used here.
+
+### If the Ethernet link keeps dropping
+
+- Check with `cat /sys/class/net/eth0/carrier_changes`: it should be 1 or 2 after boot and stay there.
+- Try another cable, or put a switch between the BliKVM and the router, and please report it as a GitHub issue with the router model.
+
+### Still open
+
+- **0031 upstream.** Drop it once it is in a kernel release we use.
+
+## History: the MDI and tuning workaround (2026-12-05 to 12-07, superseded)
+
+Everything in this section was measured with the TX trim at −7, so the register effects below were real but secondary: they moved a marginal link over or under the line. Kept for the record.
 
 The final setup has three parts, all needed:
 
@@ -26,15 +58,9 @@ Share of link-ups that held with the gateway (`upstream/ac300/test-logs/`):
 
 **The cable matters with that gateway.** On a short, thin (probably 28 AWG) patch cable, no setting makes link-up reliable, while the same cable works first time through the switch. Most link-ups drop after ~0.7 s and the board keeps retrying, so the link takes from a few seconds to a minute or more to settle (only 3–5% of link-ups hold). Once it holds, it stays up. With the current build (2026-12-07): 6–18 link drops in the first ~40 s of each of 3 boots, then no drops for 25 minutes, including a 5-minute smoke-test watch. So on that cable the link is slow and noisy to come up after each boot, replug or gateway restart, but stable once up.
 
-### If the Ethernet link is slow to come up or keeps dropping
-
-- Try another cable: a standard Cat5e or Cat6 patch cable, not a thin or flat one.
-- Put a switch between the BliKVM and the router or gateway. Every switch tried so far works with every setting.
-- Check with `cat /sys/class/net/eth0/carrier_changes`: it should be 1 or 2 after boot and stay there.
-
 **Not needed:** the CCU 25 MHz EPHY clock (`CLK_EMAC_25M`). It is off in the final setup and the link is stable. Patch 0001, which fixes that clock's reported rate, is a correct upstream fix but no longer used here.
 
-### How it was found
+#### How it was found
 
 The earlier attempts below were confounded: the auto MDI/MDI-X choice randomised every result. The work was done live over SSH (docs/dev-loop.md):
 
@@ -54,14 +80,6 @@ The results:
 | forced 100FD, no autonegotiation | flapped like autonegotiation |
 
 [^reg19]: Page 0 reg `0x19` is not a reliable MDI/MDI-X indicator. It also changes with link and autonegotiation state: it read `0800` with the link down and `000b` with autonegotiation off (upstream/ac300/test-logs/, 2026-12-06). Use the MDI mode field of page 0 reg `0x13` for the configured mode.
-
-### Still open
-
-- **Report upstream.** An interoperability report to the AC300 driver author is drafted in `upstream/ac300/` (not sent). A fix-style net patch was dropped once the switch test showed the failures are specific to the gateway.
-- **Check the vendor's values.** The vendor firmware (Armbian U-Boot 2021.10 init + Generic PHY) presumably leaves these registers at values that work; reading its page 0 `0x13`, page 6 `0x14` and page 8 `0x18` would confirm.
-- **The short-cable case with the gateway:** link-up still takes up to a minute or more (see above). Waiting for the driver author's view before trying more settings.
-
-- **The hardware facts and the debugging history** are in the appendix below.
 
 ---
 

@@ -98,7 +98,10 @@
  * X-Powers EPHY over RMII on PA0-PA9.
  *
  * This board's EPHY is an AC300: SID efuse 0x2c reads 0x0506, bit 8 set,
- * calibration 6. The mainline AC300 driver (v7.4) powers it up itself.
+ * calibration (TX trim) 6. The mainline AC300 driver (v7.4) powers it up
+ * itself, but programs that trim as 6 + 3, which wraps to -7, the weakest
+ * TX level: the link then drops with some partners. patches/linux/0031
+ * programs the factory 6.
  * Its 24 MHz input clock is the 24 MHz oscillator routed through PWM5's
  * hardware bypass onto PA12, which is wired to the AC300 inside the package.
  * The H616 PWM driver exports that bypass as clock <&pwm 5>: James
@@ -150,15 +153,6 @@
 				vcc-supply = <&reg_dldo1>;
 				nvmem-cells = <&ephy_configuration>;
 				nvmem-cell-names = "configuration";
-				/*
-				 * MDI, and the analog registers left at their
-				 * reset values: with some link partners the
-				 * driver's tuning values or MDI-X make the
-				 * 100BASE-TX link drop ~0.7 s after link-up
-				 * (patches/linux/0040, docs/ethernet.md).
-				 */
-				x-powers,force-mdi;
-				x-powers,no-analog-tuning;
 
 				int_ephy: ethernet-phy@0 {
 					compatible = "ethernet-phy-id0044.1400";
