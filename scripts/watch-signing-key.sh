@@ -26,7 +26,7 @@ cat <<EOF
 
 1. Extend it with the offline primary key: \`gpg --quick-set-expire $BRAVOKVM_KEY_FPR 2y $BRAVOKVM_SIGNING_SUBKEY\`.
 2. Export the public key into \`keys/bravokvm-packages.asc\` and commit it. The secret subkey in the \`packages\` environment needs no change: expiry is part of the public key.
-3. Get the extended public key onto devices **before $date**: every image built from then on has it, and devices need an update that carries it (\`docs/TODO.md\`: a keyring package).
+3. Build, test and publish as usual **before $date**: the commit makes a new \`bravokvm-keyring\`, which gives devices the extended key with their next update. A device that has not updated by then refuses updates until its key is replaced by hand (\`docs/securing.md\`).
 
 Opened by the nightly workflow, $DAYS days ahead.
 EOF

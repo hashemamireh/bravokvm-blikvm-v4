@@ -1,0 +1,37 @@
+# bravoKVM's package signing key for pacman, as archlinuxarm-keyring is Arch
+# Linux ARM's: /usr/share/pacman/keyrings/bravokvm.gpg, with its trust
+# (bravokvm-trusted) and revocation (bravokvm-revoked) lists. Installing or
+# updating it runs `pacman-key --populate bravokvm`.
+#
+# This is how a changed key reaches devices: extended expiry, a new signing
+# subkey, a revocation. Commit the updated public key to keys/, build, test
+# and publish as usual; devices take it with their next update. It must
+# reach them while the key that signs it is still valid.
+#
+# scripts/build-packages.sh copies keys/bravokvm-packages.asc to prebuilt/,
+# after checking it is the key pinned in scripts/versions.env, and sets the
+# version: the number of commits that changed keys/ or this directory.
+
+: "${BRAVOKVM_PKGVER:?build this with scripts/build-packages.sh}"
+: "${BRAVOKVM_KEY_FPR:?build this with scripts/build-packages.sh}"
+pkgname=bravokvm-keyring
+pkgver=${BRAVOKVM_PKGVER%-*}
+pkgrel=${BRAVOKVM_PKGVER##*-}
+pkgdesc="bravoKVM's package signing key for pacman"
+arch=(any)
+url="https://github.com/hashemamireh/bravokvm-blikvm-v4"
+license=(AGPL-3.0-or-later)
+depends=(pacman)
+install=$pkgname.install
+
+package() {
+	local d=$pkgdir/usr/share/pacman/keyrings
+	install -d "$d"
+	gpg --dearmor < "$startdir/prebuilt/bravokvm-packages.asc" > "$d/bravokvm.gpg"
+	chmod 644 "$d/bravokvm.gpg"
+	# Fully trusted (4): what pacman-key --lsign-key gave it before.
+	echo "$BRAVOKVM_KEY_FPR:4:" > "$d/bravokvm-trusted"
+	# Keys to disable, one fingerprint a line. A leaked signing subkey is
+	# revoked in the key itself instead (a revocation signature in keys/).
+	install -m644 /dev/null "$d/bravokvm-revoked"
+}
