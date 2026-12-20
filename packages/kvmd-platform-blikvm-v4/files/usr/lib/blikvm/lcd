@@ -353,14 +353,20 @@ class Screens:
                 watching.append("VNC")
         else:
             video = "idle"
+        # "suspended": the target sleeps (patch 0129); kvmd then reports the
+        # keyboard and mouse offline, and a key press wakes the target.
         udc = [read(p) for p in glob.glob("/sys/class/udc/*/state")]
-        target = "connected" if "configured" in udc else "not connected"
+        target = ("connected" if "configured" in udc else
+                  "asleep" if "suspended" in udc else "not connected")
         offline = [n for n in ("keyboard", "mouse") if not hid.get(n, {}).get("online")]
+        hid_state = ", ".join(offline) + " offline" if offline else "online"
+        if target == "asleep":
+            hid_state = "a key wakes it"
         rows = (
             ("Video", video),
             ("Watching", " + ".join(watching) or "nobody"),
             ("Target USB", target),
-            ("Keyboard, mouse", ", ".join(offline) + " offline" if offline else "online"),
+            ("Keyboard, mouse", hid_state),
         )
         for k, v in rows:
             d.text((10, y), k, fill=DIM, font=self.small)

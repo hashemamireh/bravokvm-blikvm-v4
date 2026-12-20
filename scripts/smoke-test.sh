@@ -112,10 +112,13 @@ errors=$(journalctl -b -u kvmd --no-pager -o cat 2>/dev/null | grep ERROR | grep
 	|| warn "kvmd logged $(echo "$errors" | wc -l) errors this boot, last: $(echo "$errors" | tail -1 | cut -c1-120)"
 
 hid=$(api hid | json "r['online'] and r['keyboard']['online'] and r['mouse']['online']" 2>/dev/null || echo False)
-[ "$hid" = True ] && pass "USB keyboard and mouse online" || fail "HID offline"
+udc=$(cat /sys/class/udc/*/state 2>/dev/null)
+if [ "$hid" = True ]; then pass "USB keyboard and mouse online"
+elif [ "$udc" = suspended ]; then warn "keyboard and mouse offline: the target is asleep (a key press wakes it)"
+else fail "HID offline"
+fi
 msd=$(api msd | json "r['enabled'] and r['online']" 2>/dev/null || echo False)
 [ "$msd" = True ] && pass "mass storage online" || fail "mass storage offline"
-udc=$(cat /sys/class/udc/*/state 2>/dev/null)
 [ "$udc" = configured ] && echo "info  target computer connected (USB $udc)" || echo "info  no target computer on USB ($udc)"
 
 # Video: a snapshot if the streamer is running for a viewer, else read frames

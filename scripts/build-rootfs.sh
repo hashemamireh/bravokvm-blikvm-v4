@@ -249,6 +249,16 @@ CHROOT
 
 umount "$ROOT/var/cache/pacman/pkg"; umount "$ROOT"; trap - EXIT
 
+# Without our packages (a first build) this rootfs is only the base that
+# build-packages.sh builds in. What follows needs them: kvmd-htpasswd reads
+# /usr/lib/kvmd/main.yaml, which kvmd-platform-blikvm-v4 installs.
+if [ ${#OURS[@]} -eq 0 ]; then
+	log "base rootfs only"
+	echo "Our packages are not built yet: this rootfs is the base scripts/build-packages.sh"
+	echo "needs, not an image's. Run build-packages.sh, then this script again."
+	exit 0
+fi
+
 log "credentials and SSH (PiKVM defaults)"
 echo "root:${ROOT_PASSWD:-root}" | chroot "$ROOT" chpasswd
 echo "${WEBUI_ADMIN_PASSWD:-admin}" | chroot "$ROOT" kvmd-htpasswd set --read-stdin admin >/dev/null

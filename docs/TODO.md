@@ -218,7 +218,7 @@ Not legal advice: verify before release.
 
   Done 2026-12-05: pacman `NoExtract` keeps only `rtw88/rtw8723d*` and `rtl_bt/rtl8723d*` (108 KB of firmware in total). It survives package updates.
 
-- [ ] **P0 Trademarks: confirm we infringe neither before publishing.**
+- [x] **P0 Trademarks: confirm we infringe neither before publishing.**
   - "BliKVM" belongs to BliCube, and "PiKVM" (name and logo, which appear in the kvmd UI) to PiKVM.
   - Check both trademark policies.
   - Choose a project name that doesn't use either mark as our brand.
@@ -232,10 +232,9 @@ Not legal advice: verify before release.
 
   Done 2026-12-06: `scripts/rebrand.py`, run by `build-rootfs.sh`, replaces the web UI's logo, icons, titles and device-name messages, the credits line ("bravoKVM | Powered by PiKVM's kvmd"), the `rw`/`ro` banners, the TLS certificate subject and the mDNS name and description. It marks each changed file (GPL-3.0 §5a). `main.yaml` sets the USB names ("bravoKVM Composite Device", "bravoKVM Optical Drive"). Tried on the dev card. Kept on purpose: docs.pikvm.org links, PiKVM's credits and donation text, PiKVM Switch, `_pikvm._tcp`. Still to do:
   - Done 2026-12-06: renamed to `bravokvm-blikvm-v4` (folder, image files `bravokvm-blikvm-v4[-dev].img.xz`, `/etc/bravokvm-build`, copyright holder "bravoKVM contributors"); README has the logo, the tagline and a Trademarks section ("not affiliated with or endorsed by"); the web UI credit reads "bravoKVM | a port of PiKVM's kvmd for the BliKVM v4". Published as a new repo, github.com/hashemamireh/bravokvm-blikvm-v4, which `scripts/rebrand.py` links to.
-  - **Still to decide:** what happens to the old `blikvm-v4-open` repo (archive it, or delete it).
+  - The old repo `blikvm-v4-open`, whose name used BliCube's mark, was deleted from GitHub (2026-12-19).
   - Kept as descriptive uses: the hostname `blikvm`, "BliKVM v4" for the board.
-  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), the USB drive name a target sees ("PiKVM Optical Drive", kvmd's `inquiry_string` setting), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
-  - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
+  - Since 2026-12-15 a pacman hook of `kvmd-platform-blikvm-v4` reruns `rebrand.py` after kvmd and pikvm-os-ro updates, so updates keep the branding.
 - [x] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
 
   Done 2026-12-06: `From:` and `Signed-off-by:` Hashem Amireh.

@@ -8,7 +8,8 @@
 # (scripts/report-issue.sh):
 #   - Linux, U-Boot, TF-A or PiKVM's ustreamer has a release newer than the
 #     one we build (scripts/upstream-updates.sh)
-#   - PiKVM changed their USB-gadget kernel patches (watch-pikvm-patches.sh)
+#   - a source of our kernel patches (PiKVM, RedDragon, and woffko's encoder
+#     that RedDragon imported) changed the files we take (watch-patches.sh)
 #   - the package signing subkey expires within 90 days (watch-signing-key.sh)
 #   - the published package repo does not verify (watch-repo.sh; the job
 #     fails too)
@@ -42,7 +43,9 @@ jobs:
           - { check: u-boot, run: "upstream-updates.sh u-boot", prefix: "U-Boot v" }
           - { check: tf-a, run: "upstream-updates.sh tf-a", prefix: "TF-A v" }
           - { check: ustreamer, run: "upstream-updates.sh ustreamer", prefix: "ustreamer v" }
-          - { check: pikvm-patches, run: "watch-pikvm-patches.sh", prefix: "PiKVM changed their kernel patches" }
+          - { check: pikvm-patches, run: "watch-patches.sh pikvm", prefix: "PiKVM's kernel patches changed" }
+          - { check: reddragon-patches, run: "watch-patches.sh reddragon", prefix: "RedDragon's kernel patches changed" }
+          - { check: woffko-encoder, run: "watch-patches.sh woffko", prefix: "Hardened BliKVM's encoder changed" }
           - { check: signing-key, run: "watch-signing-key.sh", prefix: "Package signing key expires" }
           - { check: repo, run: "watch-repo.sh", prefix: "Package repo check failed", again: "--again", fail: true }
     steps:
