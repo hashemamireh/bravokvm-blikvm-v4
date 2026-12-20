@@ -194,7 +194,7 @@ OURS=()
 for d in "$REPO"/packages/*/; do
 	name=$(basename "$d")
 	ver=$(pkg_version "$name" 2>/dev/null) || ver=
-	f=$(ls "$OUT/packages/$name-$ver-"*.pkg.tar.* 2>/dev/null | head -1)
+	f=$(ls "$OUT/packages/$name-$ver-"*.pkg.tar.* 2>/dev/null | head -1) || true   # none on a first build
 	if [ -z "$ver" ] || [ -z "$f" ]; then
 		echo "WARNING: $name ${ver:-(no kernel build)} not built: run scripts/build-packages.sh, then this script again"
 		OURS=(); break
