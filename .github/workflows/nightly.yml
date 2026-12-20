@@ -78,6 +78,10 @@ jobs:
     timeout-minutes: 300
     env:
       WORK: /home/runner/blikvm-work
+      # The kernel and U-Boot compile through ccache (scripts/common.sh).
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,10 +89,31 @@ jobs:
           fetch-depth: 0
       - name: Build tools
         run: sh scripts/ci-deps.sh
+      - name: Compiler version (part of the ccache key)
+        id: gcc
+        run: echo "version=$(gcc -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-${{ hashFiles('scripts/versions.env', 'configs/linux/**', 'configs/u-boot/**', 'patches/linux/**', 'dts/**') }}
+          restore-keys: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-
+      - run: ccache --zero-stats
       - name: Build with today's packages
         run: |
           cp rootfs/packages.lock "$RUNNER_TEMP/old.lock"
           FREE_DISK=1 bash scripts/ci-build.sh --refresh
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
+      # Scheduled runs belong to main, whose caches every branch can read.
+      - name: Save ccache
+        if: always() && github.event_name == 'schedule' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-${{ hashFiles('scripts/versions.env', 'configs/linux/**', 'configs/u-boot/**', 'patches/linux/**', 'dts/**') }}
       - name: What changed
         id: diff
         run: |

@@ -48,6 +48,15 @@ holds what passed it. Every change goes through the branch `testing`:
    commit was built on `testing`. `main` takes pull requests from `testing`
    only (`.github/workflows/promote.yml`).
 
+**CI caches.** Builds keep two caches in GitHub's Actions cache: ccache for
+the kernel and U-Boot (keyed on the compiler version and their inputs, so a
+change there starts from the nearest older cache), and the lock's snapshot
+files (keyed on `rootfs/packages.lock`). Pushes to `testing` and the nightly
+build save them; pull requests only read them. Neither can make a build
+wrong: ccache matches on the preprocessed source, compiler and flags, and
+every snapshot file is checked against the lock's sha256. To start from
+scratch, delete the caches under Actions → Caches.
+
 Package versions: the kernel's is its release (`7.4.0rc5`) and the number of
 commits that changed its inputs; the platform's is the number of commits
 that changed it. Every change committed is therefore a newer package. The
