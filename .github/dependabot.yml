@@ -1,0 +1,19 @@
+# Dependabot: a pull request when a GitHub action our workflows use has a
+# new version. The workflows pin each action by commit; Dependabot updates the
+# commit and the version comment next to it.
+#
+# Version updates go to testing, like every change (docs/update-runbook.md).
+# Security updates always go to the default branch, main, which takes pull
+# requests only from testing: change such a pull request's base to testing.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: testing
+    schedule:
+      interval: weekly
+    groups:
+      actions: # one pull request for all of them
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"

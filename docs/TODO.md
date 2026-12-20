@@ -181,7 +181,7 @@ Arch Linux ARM and the PiKVM repo are rolling, and neither keeps an archive of o
 
 - [ ] **P1 Move off release candidates.** Use a Linux LTS (or stable) release and a U-Boot release once our patches apply.
 
-  Waiting (2026-12-06): Linux 7.4 is still at rc5 and 7.4 is the first release with our Ethernet, so there is nothing older to move to; it will likely be the 2026 LTS. U-Boot 2027.01 is due early January. Bump both when released, following `docs/update-runbook.md`.
+  Waiting (2026-12-06): Linux 7.4 is still at rc5 and 7.4 is the first release with our Ethernet, so there is nothing older to move to; it will likely be the 2026 LTS. U-Boot 2027.01 is due early January. Bump both when released, following `docs/update-runbook.md`. From 2026-12-19 the nightly workflow opens an issue when Linux 7.4, U-Boot 2027.01 (or any newer release, TF-A's too) is out.
 
 - [ ] **P2 Bit-for-bit reproducibility.** Set `SOURCE_DATE_EPOCH`, and fix the KBUILD user, host and timestamp. Decide how this fits with module signing: a published signing key, or reproducible except for the signatures.
 
@@ -218,7 +218,7 @@ Not legal advice: verify before release.
 
   Done 2026-12-05: pacman `NoExtract` keeps only `rtw88/rtw8723d*` and `rtl_bt/rtl8723d*` (108 KB of firmware in total). It survives package updates.
 
-- [ ] **P0 Trademarks: confirm we infringe neither before publishing.**
+- [x] **P0 Trademarks: confirm we infringe neither before publishing.**
   - "BliKVM" belongs to BliCube, and "PiKVM" (name and logo, which appear in the kvmd UI) to PiKVM.
   - Check both trademark policies.
   - Choose a project name that doesn't use either mark as our brand.
@@ -232,10 +232,9 @@ Not legal advice: verify before release.
 
   Done 2026-12-06: `scripts/rebrand.py`, run by `build-rootfs.sh`, replaces the web UI's logo, icons, titles and device-name messages, the credits line ("bravoKVM | Powered by PiKVM's kvmd"), the `rw`/`ro` banners, the TLS certificate subject and the mDNS name and description. It marks each changed file (GPL-3.0 §5a). `main.yaml` sets the USB names ("bravoKVM Composite Device", "bravoKVM Optical Drive"). Tried on the dev card. Kept on purpose: docs.pikvm.org links, PiKVM's credits and donation text, PiKVM Switch, `_pikvm._tcp`. Still to do:
   - Done 2026-12-06: renamed to `bravokvm-blikvm-v4` (folder, image files `bravokvm-blikvm-v4[-dev].img.xz`, `/etc/bravokvm-build`, copyright holder "bravoKVM contributors"); README has the logo, the tagline and a Trademarks section ("not affiliated with or endorsed by"); the web UI credit reads "bravoKVM | a port of PiKVM's kvmd for the BliKVM v4". Published as a new repo, github.com/hashemamireh/bravokvm-blikvm-v4, which `scripts/rebrand.py` links to.
-  - **Still to decide:** what happens to the old `blikvm-v4-open` repo (archive it, or delete it).
+  - The old repo `blikvm-v4-open`, whose name used BliCube's mark, was deleted from GitHub (2026-12-19).
   - Kept as descriptive uses: the hostname `blikvm`, "BliKVM v4" for the board.
-  - **What ships today:** kvmd's web UI shows PiKVM in page titles (5 HTML pages and the titles set by `index/main.js`, `kvm/info.js`, `vnc/main.js`), `logo.svg`, `mark.svg`, the favicon, `site.webmanifest`, the avahi service ("PiKVM Web Server"), the `rw`/`ro` banners ("PiKVM is in Read-Write mode"), the USB drive name a target sees ("PiKVM Optical Drive", kvmd's `inquiry_string` setting), and the TLS certificate's subject (`O=PiKVM`). Most other "PiKVM" strings are GPL copyright headers, which must stay.
-  - **Proposed:** a project name without either mark. Descriptive wording only. A post-install step in `build-rootfs.sh` replaces the titles, logos, favicon and manifest name with ours, keeping kvmd's copyright headers and a visible "Powered by PiKVM's kvmd" credit with a link. Keep `_pikvm._tcp` as the mDNS service type, since PiKVM's clients look for it. The repo name `blikvm-v4-open` itself uses BliCube's mark and changes with the project name.
+  - Since 2026-12-15 a pacman hook of `kvmd-platform-blikvm-v4` reruns `rebrand.py` after kvmd and pikvm-os-ro updates, so updates keep the branding.
 - [x] **P1 Patch 0040.** Give it a real author, `From:`, and `Signed-off-by` before sending it upstream.
 
   Done 2026-12-06: `From:` and `Signed-off-by:` Hashem Amireh.
@@ -251,7 +250,7 @@ Not legal advice: verify before release.
 
   Decided 2026-12-06: the repo is hosted on **GitHub Releases** (pacman reads a release's assets as a repo: the database and the packages). Packages and the database are signed with a **project key** whose signing subkey is a GitHub Actions secret (`PACKAGES_SIGNING_KEY`, with `PACKAGES_SIGNING_KEY_PASSPHRASE`); the certify-only primary key stays offline with the maintainer. The public key goes in the repo and into the image's pacman keyring, pinned by fingerprint in `versions.env`.
 
-  Key created 2026-12-14 and built into the image the same day (`BRAVOKVM_KEY_FPR`; `build-rootfs.sh` imports and trusts it, the release check fails without it): "bravoKVM packages", primary `294B22283CAC56F1666F809B871928224C8485AA` (certify only, kept offline), signing subkey `43B978F73D6BA2F73632A4AD42B6D4B199560C83` (expires 2028-12-14; extend it from the primary before then). Both secrets are set on GitHub.
+  Key created 2026-12-14 and built into the image the same day (`BRAVOKVM_KEY_FPR`; `build-rootfs.sh` imports and trusts it, the release check fails without it): "bravoKVM packages", primary `294B22283CAC56F1666F809B871928224C8485AA` (certify only, kept offline), signing subkey `43B978F73D6BA2F73632A4AD42B6D4B199560C83` (expires 2028-12-14; extend it from the primary before then; the nightly workflow opens an issue 90 days ahead). Both secrets are set on GitHub.
 
   Done 2026-12-15 (`docs/update-runbook.md`, "How updates reach devices"):
   - **Packages:** `linux-blikvm-v4` (Image, DTB, signed modules, `extlinux.conf`) and `kvmd-platform-blikvm-v4` (everything of ours that was in `rootfs/overlay/`), next to `ustreamer`. Versions count the commits that changed them, so every committed change is a newer package. `rootfs/overlay/` keeps only our versions of other packages' configuration.
@@ -259,6 +258,7 @@ Not legal advice: verify before release.
   - **Found on the way:** the image build had been losing our Janus audio config (kvmd's package install replaced it; only the dev board's hand-edited copy had it). The overlay is now laid after the packages, and the release check and smoke test check it. Also, a kvmd update would have brought PiKVM's branding back: the platform package's pacman hook reruns `rebrand.py` after kvmd and pikvm-os-ro updates.
   - **Not packaged:** U-Boot. Writing the bootloader is the one update that can leave a board unbootable, and it rarely changes; a new image covers it.
   - **Still to do:** the first publish (upload the current lock's snapshot, push, test the CI image on the board, run the publish workflow).
+- [ ] **P2 Keyring package.** Devices hold our public key as it was when their image was built. Extending the signing subkey's expiry (2028-12-14), or replacing it, only reaches devices that get the new public key, so ship it as a package (`bravokvm-keyring`, like `archlinuxarm-keyring`: `/usr/share/pacman/keyrings/` and `pacman-key --populate`) well before then.
 - [x] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
 
   Done 2026-12-15: the repo carries PiKVM's packages at the versions `rootfs/packages.lock` pins, with PiKVM's signatures, and devices no longer use PiKVM's repo. A new lock comes from the nightly build as a pull request; the image of that build is tested on a board before merging, and the publish workflow publishes only a build run that was tested. Arch Linux ARM's packages stay live, as on PiKVM; a Python bump there that PiKVM's packages need a rebuild for would show up as a failed nightly build.
