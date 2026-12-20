@@ -30,6 +30,7 @@ pkg_version() {
 			[ -f "$OUT/kernelrelease" ] || return 1
 			echo "$(sed 's/-dirty$//; s/-//g' "$OUT/kernelrelease")-$(git_count $LINUX_INPUTS packages/linux-blikvm-v4)" ;;
 		kvmd-platform-blikvm-v4) echo "$(git_count packages/kvmd-platform-blikvm-v4 scripts/rebrand.py branding/web)-1" ;;
+		bravokvm-keyring) echo "$(git_count keys packages/bravokvm-keyring)-1" ;;
 		*) (cd "$REPO/packages/$1" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"') ;;
 	esac
 }

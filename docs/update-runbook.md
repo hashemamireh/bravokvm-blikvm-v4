@@ -17,7 +17,7 @@ Devices update the PiKVM way (`rw`, `pacman -Syu`, `ro`), from two places:
 - **Arch Linux ARM's mirrors**, for the base system, as on PiKVM.
 - **bravoKVM's repo**, `[bravokvm]` in `/etc/pacman.conf`, instead of PiKVM's. It
   holds our packages (`linux-blikvm-v4`, `kvmd-platform-blikvm-v4`, our
-  `ustreamer`) and PiKVM's packages (kvmd, Janus, their Python libraries) at
+  `ustreamer`, `bravokvm-keyring`, our signing key) and PiKVM's packages (kvmd, Janus, their Python libraries) at
   the versions `rootfs/packages.lock` pins. It is the assets of the GitHub
   release `packages`, signed with the project key (`keys/`).
 

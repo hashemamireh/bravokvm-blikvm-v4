@@ -57,8 +57,15 @@ timedatectl show -p NTPSynchronized --value | grep -q yes && pass "clock synchro
 
 # --- packages ------------------------------------------------------------------
 if pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 >/dev/null 2>&1; then
-	pass "our packages: $(pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 ustreamer 2>&1 | paste -sd, - | sed 's/,/, /g')"
-	missing=$(pacman -Qkq linux-blikvm-v4 kvmd-platform-blikvm-v4 2>/dev/null | wc -l)
+	pass "our packages: $(pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 bravokvm-keyring ustreamer 2>&1 | paste -sd, - | sed 's/,/, /g')"
+	missing=$(pacman -Qkq linux-blikvm-v4 kvmd-platform-blikvm-v4 bravokvm-keyring 2>/dev/null | wc -l)
+	# Read-only root: gpg must not try to lock or update the trust database.
+	v=$(gpg --homedir /etc/pacman.d/gnupg --no-auto-check-trustdb --lock-never --with-colons \
+		--list-keys 294B22283CAC56F1666F809B871928224C8485AA 2>/dev/null | awk -F: '/^pub/ { print $2; exit }')
+	case $v in
+		f|u) pass "bravoKVM's signing key is trusted by pacman (bravokvm-keyring)" ;;
+		*) fail "bravoKVM's signing key is not trusted by pacman (validity '${v:-missing}'): updates would fail" ;;
+	esac
 	[ "$missing" = 0 ] || fail "$missing files of our packages are missing (pacman -Qk)"
 	if grep -qx '\[bravokvm\]' /etc/pacman.conf && ! grep -q '^\[pikvm\]' /etc/pacman.conf; then
 		pass "updates come from bravoKVM's repo ([bravokvm])"

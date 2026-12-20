@@ -18,7 +18,8 @@ url="https://github.com/hashemamireh/bravokvm-blikvm-v4"
 license=(AGPL-3.0-or-later GPL-3.0-or-later)
 # The kernel provides the video encoder, our ustreamer feeds it JPEG, and the
 # front-panel display needs the rest.
-depends=(kvmd ustreamer janus-gateway-pikvm linux-blikvm-v4 nftables
+# bravokvm-keyring: updates of our signing key reach every device with it.
+depends=(kvmd ustreamer janus-gateway-pikvm linux-blikvm-v4 bravokvm-keyring nftables
 	python-pillow python-qrcode python-passlib libgpiod)
 provides=(kvmd-platform)
 conflicts=(kvmd-platform)

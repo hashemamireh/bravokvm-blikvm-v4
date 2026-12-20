@@ -5,6 +5,7 @@
 #
 #   linux-blikvm-v4          packages the kernel build-kernel.sh built
 #   kvmd-platform-blikvm-v4  packages/kvmd-platform-blikvm-v4/files
+#   bravokvm-keyring         keys/bravokvm-packages.asc, the pinned key
 #   others                   built from source by their PKGBUILD
 #
 #   scripts/build-packages.sh [name ...]     default: every packages/*/
@@ -82,11 +83,19 @@ for name in "${names[@]}"; do
 			cp "$REPO/scripts/rebrand.py" "$work/prebuilt/"
 			cp -r "$REPO/branding/web" "$work/prebuilt/branding"
 			deps=--nodeps ;;   # its dependencies are runtime ones, some of them ours
+		bravokvm-keyring)
+			# Only the key versions.env pins goes to devices.
+			key=$REPO/keys/bravokvm-packages.asc
+			gpg --show-keys --with-colons "$key" | awk -F: '/^pub/ { p = 1; next } p && /^fpr/ { print $10; exit }' \
+				| grep -qx "$BRAVOKVM_KEY_FPR" || { echo "$key is not the pinned key $BRAVOKVM_KEY_FPR"; exit 1; }
+			mkdir -p "$work/prebuilt"
+			cp "$key" "$work/prebuilt/"
+			deps=--nodeps ;;
 	esac
 	echo "version $ver"
 	rm -f "$DEST/$name-"[0-9]*.pkg.tar.*   # older builds of it
 	arch-chroot "$CH" chown -R pkgbuild: /work/src /work/out
-	arch-chroot "$CH" runuser -u pkgbuild -- env BRAVOKVM_PKGVER="$ver" bash -c \
+	arch-chroot "$CH" runuser -u pkgbuild -- env BRAVOKVM_PKGVER="$ver" BRAVOKVM_KEY_FPR="$BRAVOKVM_KEY_FPR" bash -c \
 		"cd /work/src/$name && PKGDEST=/work/out makepkg $deps --noconfirm --cleanbuild --force"
 	rm -rf "$work/prebuilt"
 done
