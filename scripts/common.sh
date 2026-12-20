@@ -10,6 +10,11 @@ OUT=$WORK/out
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 1)}
 mkdir -p "$SRC" "$OUT"
 log() { printf '\n==> %s\n' "$*"; }
+# The C compiler for the kernel and U-Boot: through ccache when CCACHE_DIR is
+# set and ccache is installed (CI keeps that directory between runs). Every
+# make of a tree must use the same CC, or kbuild rebuilds it all.
+KCC=gcc
+if [ -n "${CCACHE_DIR:-}" ] && command -v ccache >/dev/null 2>&1; then KCC="ccache gcc"; fi
 
 # The commits that changed these paths, a number that only grows on main.
 git_count() { git -c safe.directory='*' -C "$REPO" rev-list --count HEAD -- "$@"; }

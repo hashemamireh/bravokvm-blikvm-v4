@@ -20,8 +20,8 @@ for p in "$REPO"/patches/linux/*.patch; do
 done
 cp "$REPO/dts/sun50i-h616-blikvm-v4.dts" "$U/dts/upstream/src/arm64/allwinner/"
 cp "$REPO/configs/u-boot/blikvm_v4_defconfig" "$U/configs/"
-make -C "$U" blikvm_v4_defconfig >/dev/null
-make -C "$U" -j"$JOBS" BL31="$OUT/bl31.bin" SCP=/dev/null >"$OUT/u-boot-build.log" 2>&1 \
+make -C "$U" CC="$KCC" blikvm_v4_defconfig >/dev/null
+make -C "$U" CC="$KCC" -j"$JOBS" BL31="$OUT/bl31.bin" SCP=/dev/null >"$OUT/u-boot-build.log" 2>&1 \
 	|| { tail -40 "$OUT/u-boot-build.log"; exit 1; }
 grep -iE 'warning' "$OUT/u-boot-build.log" | grep -v 'SCP firmware' | head -20 || true
 cp "$U/u-boot-sunxi-with-spl.bin" "$OUT/"
