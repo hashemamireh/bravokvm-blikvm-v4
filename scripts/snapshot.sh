@@ -20,6 +20,9 @@ TAG=snapshot-$(sha256sum "$LOCK" | cut -c1-12)
 TARBALL=$(awk '$1 == "tarball" { print $2 }' "$LOCK")
 TARBALL_SHA=$(awk '$1 == "tarball" { print $3 }' "$LOCK")
 mkdir -p "$DL" "$STORE"
+# sha256sum -c of the checks on stdin, printing only failures, on Linux and
+# macOS (whose sha256sum has no --quiet and needs "-" for stdin).
+sums_ok() { local out; out=$(sha256sum -c -) || { echo "$out" | grep -v ': OK$'; return 1; }; }
 # local path, then asset name, for every file of the lock
 files() {
 	echo "$DL/$TARBALL"; echo "$DL/$TARBALL.sig"
@@ -41,14 +44,14 @@ fetch)
 		fi
 		mv "$path.part" "$path"; n=$((n + 1))
 	done < <(files)
-	echo "$TARBALL_SHA  $DL/$TARBALL" | sha256sum -c --quiet
-	awk '$1 == "pkg" && $4 != "-" { print $5 "  " $4 }' "$LOCK" | (cd "$STORE" && sha256sum -c --quiet)
+	echo "$TARBALL_SHA  $DL/$TARBALL" | sums_ok
+	awk '$1 == "pkg" && $4 != "-" { print $5 "  " $4 }' "$LOCK" | (cd "$STORE" && sums_ok)
 	echo "$TAG: fetched $n files; the store has every file of the lock, hashes match"
 	;;
 upload)
 	GH="gh --repo $GITHUB_REPO"
-	echo "$TARBALL_SHA  $DL/$TARBALL" | sha256sum -c --quiet
-	awk '$1 == "pkg" && $4 != "-" { print $5 "  " $4 }' "$LOCK" | (cd "$STORE" && sha256sum -c --quiet)
+	echo "$TARBALL_SHA  $DL/$TARBALL" | sums_ok
+	awk '$1 == "pkg" && $4 != "-" { print $5 "  " $4 }' "$LOCK" | (cd "$STORE" && sums_ok)
 	$GH release view "$TAG" >/dev/null 2>&1 || $GH release create "$TAG" --prerelease \
 		--title "Package snapshot $TAG" --notes "Every file that rootfs/packages.lock (sha256 $(sha256sum "$LOCK" | cut -d' ' -f1)) pins: the Arch Linux ARM tarball and the packages from Arch Linux ARM and PiKVM, unchanged, with their signatures. Builds fetch them from here (scripts/snapshot.sh). Their complete sources: scripts/gather-sources.sh in the project's repository."
 	have=$($GH release view "$TAG" --json assets --jq '.assets[].name')
