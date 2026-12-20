@@ -1,12 +1,19 @@
-# Build everything on each push and pull request: firmware, kernel, packages,
-# the release image and the staged package repo, from rootfs/packages.lock.
-# Nothing is published here. The image of a run on main is what goes on a
-# board for the smoke test; the publish workflow then publishes that run's
-# packages.
+# Build everything for each pull request and each change to testing (a
+# merge): firmware, kernel, packages, the release image and the staged
+# package repo, from rootfs/packages.lock. Nothing is published here.
+#
+# Changes go to testing first. The image of a run on testing is what goes on
+# a board for the smoke test; once it passes, the publish workflow publishes
+# that run's packages and testing is merged into main. So main only ever
+# holds tested code.
+#
+# Not built, the job counting as skipped (which a required check accepts):
+# changes to documentation only, and the pull request that merges testing
+# into main, whose commit was built when it reached testing.
 name: build
 on:
   push:
-    branches: [main]
+    branches: [testing]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -15,7 +22,35 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          PROMOTION: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'testing' && github.event.pull_request.head.repo.full_name == github.repository }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          build=true
+          if [ "$PROMOTION" = true ]; then
+            echo "testing -> main: built when it reached testing"
+            build=false
+          elif [ "$EVENT" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE...$HEAD")
+            echo "$files"
+            echo "$files" | grep -qvE '^docs/|\.md$' || build=false
+          fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
   build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     env:

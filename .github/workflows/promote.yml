@@ -1,0 +1,21 @@
+# main takes changes only from testing, where they were built and passed the
+# smoke test (docs/update-runbook.md). A required check of main's ruleset.
+name: promote
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  from-testing:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" = testing ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
+            echo "testing -> main"
+            exit 0
+          fi
+          echo "::error::main takes only tested changes, from the testing branch. Please open this pull request against testing."
+          exit 1

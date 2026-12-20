@@ -23,20 +23,30 @@ Devices update the PiKVM way (`rw`, `pacman -Syu`, `ro`), from two places:
 
 So nothing new from PiKVM reaches a device until a lock with it has passed
 the smoke test on a board: a kvmd that needs a kernel change we have not
-ported stays out. Our own changes pass the same gate:
+ported stays out. Our own changes pass the same gate, and `main` only ever
+holds what passed it. Every change goes through the branch `testing`:
 
-1. **CI builds every push** (`.github/workflows/build.yml`, on GitHub's arm64
-   runners): firmware, kernel, packages, the release image and the staged
-   repo, from the pinned lock. Files the lock pins come from its snapshot
-   release, `snapshot-<id>` (`scripts/snapshot.sh`).
-2. **Test that run's image.** Download the `image` artifact of the run on
-   `main`, write it to a card, boot a v4 and run the smoke test.
-3. **Publish that run.** Actions → publish → Run workflow, with the run's ID
-   (the number in its URL). The workflow signs the run's packages with the
-   signing subkey (repository secrets `PACKAGES_SIGNING_KEY` and
-   `PACKAGES_SIGNING_KEY_PASSPHRASE`), builds the database and uploads it
+1. **Pull request to `testing`.** CI builds it (`.github/workflows/build.yml`,
+   on GitHub's arm64 runners): firmware, kernel, packages, the release image
+   and the staged repo, from the pinned lock; files the lock pins come from
+   its snapshot release, `snapshot-<id>` (`scripts/snapshot.sh`). Changes to
+   documentation only are skipped. Merge when the build passes; the merge
+   builds `testing` again.
+2. **Test that build of `testing`.** Download the `image` artifact of the
+   run on `testing`, write it to a card, boot a v4 and run the smoke test.
+   If it fails, fix it with another pull request to `testing` and test that
+   build instead.
+3. **Publish that run.** Actions → publish → Run workflow, from `main`, with
+   the run's ID (the number in its URL). The workflow signs the run's
+   packages with the signing subkey (secrets `PACKAGES_SIGNING_KEY` and
+   `PACKAGES_SIGNING_KEY_PASSPHRASE` of the `packages` environment, which
+   only `main` may use), builds the database and uploads it
    (`scripts/repo-index.sh`, `scripts/repo-publish.sh`). Devices get the
    tested packages, byte for byte.
+4. **Merge `testing` into `main`** with a pull request (a merge commit, so
+   the two branches keep the same commits). It is not built again: its
+   commit was built on `testing`. `main` takes pull requests from `testing`
+   only (`.github/workflows/promote.yml`).
 
 Package versions: the kernel's is its release (`7.4.0rc5`) and the number of
 commits that changed its inputs; the platform's is the number of commits
@@ -56,12 +66,19 @@ on purpose.
 (`.github/workflows/nightly.yml`) CI builds everything with that day's
 packages, so a change that breaks the build shows up as a failed run. When a
 PiKVM package changed, it uploads the new lock's snapshot, pushes the lock to
-the branch `refresh/packages` and opens a pull request listing the changes
-(or an issue with a link to open one, unless "Allow GitHub Actions to create
-and approve pull requests" is on in the repository's Actions settings). Its
-`image` artifact is that build. Do step 1 below, test that image (step 4),
-merge, then publish the build of `main` (above). Run the workflow by hand
-with "force" to propose a lock with Arch Linux ARM changes only.
+the branch `refresh/packages`, opens a pull request listing the changes (or
+an issue with a link to open one, unless "Allow GitHub Actions to create and
+approve pull requests" is on in the repository's Actions settings), and
+starts the build workflow on the branch, which is the pull request's check.
+The pull request goes to `testing`. Later nights touch the proposal only if
+a PiKVM package changes again, so what you review stays what you merge. Do
+step 1 below, merge when the check passes, then test, publish and promote
+the build of `testing` (above). Run the workflow by hand with "force" to
+propose a lock with Arch Linux ARM changes only.
+
+Fixes a new kvmd needs (a kernel patch, a `main.yaml` change) go in their own
+pull request to `testing`, not on `refresh/packages`: the nightly build
+overwrites that branch.
 
 By hand, in the build VM:
 
@@ -118,7 +135,7 @@ Follow the stable point releases of the kernel line we use (`LINUX_REF` in
    ```bash
    scripts/dev-deploy.sh --promote <board-address>
    ```
-6. Publish the build of `main` (above): devices get the kernel as `linux-blikvm-v4`.
+6. Test, publish and promote the build of `testing` (above): devices get the kernel as `linux-blikvm-v4`.
 
 ## U-Boot and Trusted Firmware-A
 

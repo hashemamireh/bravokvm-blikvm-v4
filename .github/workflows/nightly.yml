@@ -1,7 +1,9 @@
 # Every night: build everything against today's Arch Linux ARM and PiKVM
-# packages, so breakage shows up early. If a PiKVM package changed, publish
-# the new lock's snapshot and propose the lock on the branch
-# refresh/packages, with that build's image to test on a board.
+# packages, so breakage shows up early. If a PiKVM package changed (against
+# testing, and against the lock already proposed), upload the new lock's
+# snapshot, push it to the branch refresh/packages, open or update its pull
+# request, and start the build workflow on it: that gives the pull request
+# its check and an image to test on a board.
 name: nightly
 on:
   schedule:
@@ -16,6 +18,7 @@ permissions:
   contents: write # the snapshot release and the branch
   pull-requests: write
   issues: write
+  actions: write # start the build workflow on the branch
 concurrency:
   group: nightly
   cancel-in-progress: false
@@ -29,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: testing # the newest code; changes reach main through it
           fetch-depth: 0
       - name: Build tools
         run: sh scripts/ci-deps.sh
@@ -45,6 +49,17 @@ jobs:
             echo "pikvm=false" >> "$GITHUB_OUTPUT"
           fi
           cat "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
+          # Already proposed? Then only a further PiKVM change updates the
+          # proposal, so the image being tested stays the one in it.
+          if git fetch -q origin refresh/packages 2>/dev/null; then
+            git show FETCH_HEAD:rootfs/packages.lock > "$RUNNER_TEMP/proposed.lock"
+            if bash scripts/lock-diff.sh "$RUNNER_TEMP/proposed.lock" rootfs/packages.lock "$WORK/out/repo-pikvm.txt" > /dev/null; then
+              echo "proposed=changed" >> "$GITHUB_OUTPUT"
+            else
+              echo "proposed=same" >> "$GITHUB_OUTPUT"
+              echo "The open proposal (refresh/packages) already has these PiKVM versions." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
       - name: Image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -66,7 +81,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Propose the new lock
-        if: steps.diff.outputs.pikvm == 'true' || inputs.force
+        if: (steps.diff.outputs.pikvm == 'true' && steps.diff.outputs.proposed != 'same') || inputs.force
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,23 +91,28 @@ jobs:
           git switch -C refresh/packages
           git commit -m "Refresh packages.lock ($(date -u +%Y-%m-%d))" rootfs/packages.lock
           git push --force origin refresh/packages
+          # Pushes made with this workflow's token start no workflows; a
+          # dispatch does. Its run is the pull request's check and image.
+          gh workflow run build.yml --ref refresh/packages
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           title="Package refresh $(date -u +%Y-%m-%d)"
           {
             echo "The nightly build with today's packages ($run_url) passed. Its lock is on the branch \`refresh/packages\`."
             echo
-            echo "Before merging: write that run's **image** artifact to a card, boot a BliKVM v4 and run \`scripts/smoke-test.sh\` (docs/update-runbook.md). After merging, the build of main is what the publish workflow publishes."
+            echo "The build workflow's run on \`refresh/packages\` is this pull request's check. Merge it into \`testing\` when it passes; then test that build of \`testing\` on a board, publish it and merge \`testing\` into \`main\` (docs/update-runbook.md)."
+            echo
+            echo "Later nights update this pull request only if a PiKVM package changes again."
             echo
             cat "$RUNNER_TEMP/changes.md"
           } > "$RUNNER_TEMP/body.md"
           pr=$(gh pr list --head refresh/packages --state open --json number --jq '.[0].number')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
-          elif ! gh pr create --head refresh/packages --base main --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+          elif ! gh pr create --head refresh/packages --base testing --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
             # Without "Allow GitHub Actions to create and approve pull
             # requests" in the repo's settings: an issue instead.
             echo >> "$RUNNER_TEMP/body.md"
-            echo "Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...refresh/packages" >> "$RUNNER_TEMP/body.md"
+            echo "Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/testing...refresh/packages" >> "$RUNNER_TEMP/body.md"
             issue=$(gh issue list --state open --search "in:title \"Package refresh\"" --json number --jq '.[0].number')
             if [ -n "$issue" ]; then
               gh issue edit "$issue" --title "$title" --body-file "$RUNNER_TEMP/body.md"

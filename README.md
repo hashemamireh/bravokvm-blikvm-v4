@@ -66,7 +66,7 @@ Builds run in a Debian VM on a Mac or Linux machine; changes are tried on a boar
 | `docs/PLAN.md` | Architecture, milestones, open questions |
 | `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (kernel, kvmd platform, ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
 | `scripts/build-repo.sh`, `repo-index.sh`, `repo-publish.sh` | bravoKVM's package repo, which devices update from: stage, sign and index, publish (`docs/update-runbook.md`) |
-| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: the whole build on each push, a nightly build with the latest packages, and publishing a tested build's packages |
+| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: the whole build for each pull request and change to `testing`, a nightly build with the latest packages, and publishing a tested build's packages |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |
@@ -100,7 +100,7 @@ limactl shell builder -- bash "$PWD/scripts/build-image.sh"         # release ->
 limactl shell builder -- bash "$PWD/scripts/build-image.sh" --dev   # dev     -> bravokvm-blikvm-v4-dev.img.xz
 ```
 
-`scripts/ci-build.sh` runs the whole sequence, as CI does. CI (`.github/workflows/build.yml`) builds every push on GitHub's arm64 runners; its `image` artifact is a release image.
+`scripts/ci-build.sh` runs the whole sequence, as CI does. CI (`.github/workflows/build.yml`) builds every pull request and every change to `testing` on GitHub's arm64 runners; its `image` artifact is a release image. Changes reach `main` only from `testing`, after the smoke test on a board (`docs/update-runbook.md`), so `main` is always tested code.
 
 What `build-rootfs.sh` does:
 
