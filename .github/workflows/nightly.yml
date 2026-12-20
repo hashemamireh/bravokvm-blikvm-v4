@@ -4,6 +4,14 @@
 # snapshot, push it to the branch refresh/packages, open or update its pull
 # request, and start the build workflow on it: that gives the pull request
 # its check and an image to test on a board.
+# Also, the "watch" job: one issue per watch when something needs attention
+# (scripts/report-issue.sh):
+#   - Linux, U-Boot, TF-A or PiKVM's ustreamer has a release newer than the
+#     one we build (scripts/upstream-updates.sh)
+#   - PiKVM changed their USB-gadget kernel patches (watch-pikvm-patches.sh)
+#   - the package signing subkey expires within 90 days (watch-signing-key.sh)
+#   - the published package repo does not verify (watch-repo.sh; the job
+#     fails too)
 name: nightly
 on:
   schedule:
@@ -23,6 +31,44 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 jobs:
+  watch:
+    if: github.repository == 'hashemamireh/bravokvm-blikvm-v4'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { check: linux, run: "upstream-updates.sh linux", prefix: "Linux v" }
+          - { check: u-boot, run: "upstream-updates.sh u-boot", prefix: "U-Boot v" }
+          - { check: tf-a, run: "upstream-updates.sh tf-a", prefix: "TF-A v" }
+          - { check: ustreamer, run: "upstream-updates.sh ustreamer", prefix: "ustreamer v" }
+          - { check: pikvm-patches, run: "watch-pikvm-patches.sh", prefix: "PiKVM changed their kernel patches" }
+          - { check: signing-key, run: "watch-signing-key.sh", prefix: "Package signing key expires" }
+          - { check: repo, run: "watch-repo.sh", prefix: "Package repo check failed", again: "--again", fail: true }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: testing
+          persist-credentials: false
+      - name: ${{ matrix.check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run }}
+          PREFIX: ${{ matrix.prefix }}
+          AGAIN: ${{ matrix.again }}
+          FAIL: ${{ matrix.fail }}
+        run: |
+          # Exit 1: nothing to report. Anything else but 0: the check broke.
+          set +e
+          read -ra cmd <<< "$RUN"
+          bash "scripts/${cmd[0]}" "${cmd[@]:1}" > "$RUNNER_TEMP/report.md"
+          rc=$?
+          set -e
+          [ "$rc" != 1 ] || exit 0
+          [ "$rc" = 0 ] || exit "$rc"
+          tail -n +2 "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/report-issue.sh "$RUNNER_TEMP/report.md" "$PREFIX" ${AGAIN:+"$AGAIN"}
+          [ "$FAIL" != true ] || { echo "::error::$(head -1 "$RUNNER_TEMP/report.md")"; exit 1; }
   refresh:
     if: github.repository == 'hashemamireh/bravokvm-blikvm-v4'
     runs-on: ubuntu-24.04-arm

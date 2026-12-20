@@ -86,7 +86,8 @@ By hand, in the build VM:
    - kvmd's [releases](https://github.com/pikvm/kvmd/tags) and changelog
    - PiKVM's platform config for USB-HDMI devices, `configs/kvmd/main/v2-hdmiusb-rpi4.yaml` in [kvmd](https://github.com/pikvm/kvmd), against ours in `packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml`
    - kvmd's Janus config (`/etc/kvmd/janus/`), against ours in `rootfs/overlay/etc/kvmd/janus/`. Devices keep ours on update and get kvmd's new one as `.pacnew`.
-   - their kernel patches in [`packages/linux-rpi-pikvm`](https://github.com/pikvm/packages/tree/master/packages/linux-rpi-pikvm), against `patches/linux/`. A new gadget patch can mean kvmd now expects a kernel feature we do not have.
+   - their kernel patches in [`packages/linux-rpi-pikvm`](https://github.com/pikvm/packages/tree/master/packages/linux-rpi-pikvm), against `patches/linux/`. A new gadget patch can mean kvmd now expects a kernel feature we do not have. The nightly workflow opens an issue when they change (below).
+   - their ustreamer, against ours (`packages/ustreamer/PKGBUILD`). We rebuild PiKVM's recipe with our patch at a fixed version, so a new ustreamer does not arrive by itself: rebase the patch and bump the recipe. The nightly workflow opens an issue when PiKVM releases one.
 2. **Take the snapshot** in the build VM:
    ```bash
    limactl shell builder -- bash "$PWD/scripts/build-rootfs.sh" --refresh
@@ -110,7 +111,8 @@ By hand, in the build VM:
 ## Kernel
 
 Follow the stable point releases of the kernel line we use (`LINUX_REF` in
-`scripts/versions.env`).
+`scripts/versions.env`). The nightly workflow watches for them (see "What
+the nightly workflow watches" below).
 
 1. Find the new tag and its commit:
    ```bash
@@ -144,6 +146,28 @@ is no test slot for the bootloader: a broken one means writing the card again
 from a computer. So build a whole dev image (`build-uboot.sh`, `build-image.sh
 --dev`), flash a spare card, and check it boots and passes the smoke test
 before replacing the dev card.
+
+## What the nightly workflow watches
+
+Besides building with the latest packages, `.github/workflows/nightly.yml`
+runs a few checks. Each keeps at most one open issue, updated when there is
+news; closing an issue means "seen", and the same news does not reopen it.
+
+| Check | Issue when | Script |
+| --- | --- | --- |
+| Linux, U-Boot, TF-A | a release (never an `-rc`) newer than the one in `scripts/versions.env`: of our line (take it), or of a later one (a port) | `upstream-updates.sh` |
+| ustreamer | PiKVM released a newer ustreamer than the one we patch | `upstream-updates.sh` |
+| PiKVM's kernel patches | their USB-gadget patches changed since `PIKVM_PATCHES_COMMIT` in `scripts/versions.env`; move that once ours follow | `watch-pikvm-patches.sh` |
+| Signing key | the signing subkey expires within 90 days | `watch-signing-key.sh` |
+| Package repo | the published repo does not verify as a device sees it: database signature, every package present with its size and sha256. The run fails too, and the issue comes back if the problem does. | `watch-repo.sh` |
+
+The issues come from `scripts/report-issue.sh`.
+
+**Actions.** The workflows pin each GitHub action they use to one commit.
+Dependabot (`.github/dependabot.yml`) checks weekly and opens one pull
+request to `testing` that moves the pins to new versions; merge it like any
+change. Its security pull requests go to `main` instead (GitHub sends those
+to the default branch), which refuses them: change their base to `testing`.
 
 ## Security updates
 
