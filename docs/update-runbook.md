@@ -110,11 +110,12 @@ By hand, in the build VM:
 ## Kernel
 
 Follow the stable point releases of the kernel line we use (`LINUX_REF` in
-`scripts/versions.env`). The nightly workflow watches for them: when Linux
-has a release newer than `LINUX_REF` (never an `-rc`), it opens an issue
-with the tag and its commit (`scripts/linux-updates.sh`). It keeps one such
-issue open, updating it as newer releases appear; close it once you have
-taken the release, or to skip it.
+`scripts/versions.env`). The nightly workflow watches for them, and for
+U-Boot and TF-A releases: when one of them has a release newer than the one
+we build (never an `-rc`), it opens an issue with the tag and its commit
+(`scripts/upstream-updates.sh`). It keeps one such issue open per source,
+updating it as newer releases appear; close it once you have taken the
+release, or to skip it.
 
 1. Find the new tag and its commit:
    ```bash

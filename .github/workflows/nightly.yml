@@ -4,8 +4,8 @@
 # snapshot, push it to the branch refresh/packages, open or update its pull
 # request, and start the build workflow on it: that gives the pull request
 # its check and an image to test on a board.
-# Also: open an issue when Linux has a release newer than the one we build
-# (scripts/linux-updates.sh).
+# Also: open an issue when Linux, U-Boot or TF-A has a release newer than
+# the one we build (scripts/upstream-updates.sh).
 name: nightly
 on:
   schedule:
@@ -25,34 +25,40 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 jobs:
-  linux:
+  upstream:
     if: github.repository == 'hashemamireh/bravokvm-blikvm-v4'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [linux, u-boot, tf-a]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: testing
           persist-credentials: false
-      - name: Newer Linux release?
+      - name: Newer ${{ matrix.source }} release?
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ matrix.source }}
         run: |
-          if ! bash scripts/linux-updates.sh > "$RUNNER_TEMP/linux.md"; then
+          if ! bash scripts/upstream-updates.sh "$SOURCE" > "$RUNNER_TEMP/new.md"; then
             exit 0
           fi
-          title=$(head -1 "$RUNNER_TEMP/linux.md")
-          tail -n +2 "$RUNNER_TEMP/linux.md" > "$RUNNER_TEMP/body.md"
+          title=$(head -1 "$RUNNER_TEMP/new.md")
+          tail -n +2 "$RUNNER_TEMP/new.md" > "$RUNNER_TEMP/body.md"
           cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
           key=${title%% (*} # "Linux v7.4.1 is out"
+          name=${title%% v*} # "Linux"
           # Reported before (open or closed)? Then nothing to do.
           if gh issue list --state all --search "\"$key\" in:title" --json title --jq '.[].title' \
-              | grep -q "^$key ("; then
+              | grep -qF "$key (we build"; then
             echo "already reported: $key"
             exit 0
           fi
-          # One open issue at a time: a newer release updates it.
-          open=$(gh issue list --state open --search '"is out (we build" in:title' \
-            --json number,title --jq '[.[] | select(.title | startswith("Linux v"))][0].number // empty')
+          # One open issue per source: a newer release updates it.
+          open=$(gh issue list --state open --search '"is out (we build" in:title' --json number,title \
+            | jq -r --arg p "$name v" '[.[] | select(.title | startswith($p))][0].number // empty')
           if [ -n "$open" ]; then
             gh issue edit "$open" --title "$title" --body-file "$RUNNER_TEMP/body.md"
             echo "updated #$open: $title"
