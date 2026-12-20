@@ -30,7 +30,7 @@ pikvm)
 reddragon)
 	NAME="RedDragon's kernel patches" GH_REPO=USA-RedDragon/blikvm DIR=kernel
 	PIN=$REDDRAGON_PATCHES_COMMIT VAR=REDDRAGON_PATCHES_COMMIT
-	MATCH='^[0-9]+-.*\.patch$' OURS='[0-9]*-reddragon-' ;;
+	MATCH='^[0-9]+-.*\.patch$' OURS='[0-9]*-reddragon- [0-9]*-hilliard-' ;;   # their 0007-0010: our hilliard-*, from the same series
 woffko)
 	NAME="Hardened BliKVM's encoder" GH_REPO=woffko/Hardened-BliKVM DIR=kernel/hardened-blikvm-ve
 	PIN=$WOFFKO_ENCODER_COMMIT VAR=WOFFKO_ENCODER_COMMIT
@@ -53,7 +53,11 @@ files() {
 carried() {
 	if [ -z "$OURS" ]; then echo "yes (0115)"; return; fi
 	# shellcheck disable=SC2086 # the glob must expand
-	f=$(cd "$REPO/patches/linux" && ls $OURS"$1" 2>/dev/null | head -1) || true
+	local p f=
+	for p in $OURS; do   # our name prefixes for this source
+		f=$(cd "$REPO/patches/linux" && ls $p"$1" 2>/dev/null | head -1) || true
+		[ -z "$f" ] || break
+	done
 	if [ -n "$f" ]; then echo "yes (${f%%-*})"; else echo no; fi
 }
 head=$(gh api "repos/$GH_REPO/commits?path=$DIR&per_page=1" --jq '.[0].sha')
