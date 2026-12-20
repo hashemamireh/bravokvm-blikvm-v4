@@ -163,6 +163,12 @@ news; closing an issue means "seen", and the same news does not reopen it.
 
 The issues come from `scripts/report-issue.sh`.
 
+**Actions.** The workflows pin each GitHub action they use to one commit.
+Dependabot (`.github/dependabot.yml`) checks weekly and opens one pull
+request to `testing` that moves the pins to new versions; merge it like any
+change. Its security pull requests go to `main` instead (GitHub sends those
+to the default branch), which refuses them: change their base to `testing`.
+
 ## Security updates
 
 - Watch [Arch Linux ARM](https://archlinuxarm.org) news,
