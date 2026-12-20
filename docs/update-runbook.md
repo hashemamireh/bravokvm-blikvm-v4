@@ -157,7 +157,7 @@ news; closing an issue means "seen", and the same news does not reopen it.
 | --- | --- | --- |
 | Linux, U-Boot, TF-A | a release (never an `-rc`) newer than the one in `scripts/versions.env`: of our line (take it), or of a later one (a port) | `upstream-updates.sh` |
 | ustreamer | PiKVM released a newer ustreamer than the one we patch | `upstream-updates.sh` |
-| PiKVM's kernel patches | their USB-gadget patches changed since `PIKVM_PATCHES_COMMIT` in `scripts/versions.env`; move that once ours follow | `watch-pikvm-patches.sh` |
+| Our kernel patches' sources | a source changed the files we take from it since the commit pinned in `scripts/versions.env` (move the pin once ours follow): PiKVM's USB-gadget patches (`PIKVM_PATCHES_COMMIT`), RedDragon's kernel patches (`REDDRAGON_PATCHES_COMMIT`), and woffko's encoder files that RedDragon imported (`WOFFKO_ENCODER_COMMIT`). Files are compared by content, patches by name without their number; their apps, dependency bumps and docs are ignored. The issue says which changed files we carry. | `watch-patches.sh` |
 | Signing key | the signing subkey expires within 90 days | `watch-signing-key.sh` |
 | Package repo | the published repo does not verify as a device sees it: database signature, every package present with its size and sha256. The run fails too, and the issue comes back if the problem does. | `watch-repo.sh` |
 
