@@ -1,14 +1,16 @@
 #!/bin/bash
 # Is there a release newer than the one we build? Releases only, never -rc
-# tags, of one of our firmware sources (scripts/versions.env):
+# tags, of one of the sources we build ourselves: the firmware
+# (scripts/versions.env) and PiKVM's ustreamer, which we patch
+# (packages/ustreamer/PKGBUILD).
 #
-#   upstream-updates.sh linux | u-boot | tf-a
+#   upstream-updates.sh linux | u-boot | tf-a | ustreamer
 #
 # Prints an issue title, then its body (Markdown); exits 1 if nothing is
 # newer. Two kinds of newer release:
 #   - our line: the release of the -rc we build (v7.4 for v7.4-rc5), or a
 #     point release (v7.4.3, v2027.01.1, v2.16.1). Routine to take.
-#   - a later line (v7.5, v2027.04, v2.17.0): a port, which can wait.
+#   - a later line (v7.5, v2027.04, v2.17.0, ustreamer v6.68): a port.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 . "$REPO/scripts/versions.env"
@@ -26,7 +28,12 @@ u-boot)
 tf-a)
 	NAME=TF-A REF=$TFA_REF VAR=TFA URL=$TFA_REPO PATTERNS="v*"
 	HOW="set \`TFA_REF\` and \`TFA_COMMIT\`, then follow \"U-Boot and Trusted Firmware-A\" in \`docs/update-runbook.md\`. TF-A goes into the U-Boot image: devices get it only with a new image." ;;
-*) echo "usage: upstream-updates.sh linux|u-boot|tf-a" >&2; exit 2 ;;
+ustreamer)
+	NAME=ustreamer VAR=USTREAMER URL=https://github.com/pikvm/ustreamer.git PATTERNS="v*"
+	REF=v$(sed -n 's/^pkgver=//p' "$REPO/packages/ustreamer/PKGBUILD")
+	LATER="PiKVM's newer release: rebuild ours on it"
+	HOW="rebase our patch (\`packages/ustreamer/*.patch\`) onto the new release, take PiKVM's recipe changes from [pikvm/packages](https://github.com/pikvm/packages/tree/master/packages/ustreamer) into \`packages/ustreamer/PKGBUILD\` (pkgver, pkgrel \`1.1\`), build and smoke test (H.264 in the browser), then the testing branch. Until then devices keep ours; a kvmd that needs the newer ustreamer fails the nightly build." ;;
+*) echo "usage: upstream-updates.sh linux|u-boot|tf-a|ustreamer" >&2; exit 2 ;;
 esac
 cur=${REF#v}                          # 7.4-rc5
 base=${cur%%-rc*}                     # 7.4
@@ -50,12 +57,14 @@ later=$(echo "$tags" | grep -vE "$re_line" | tail -1 || true)
 commit() { git ls-remote "$URL" "refs/tags/v$1^{}" "refs/tags/v$1" | sort -k2 -r | head -1 | cut -f1; }
 row() { echo "| \`v$1\` | \`$(commit "$1")\` | $2 |"; }
 echo "$NAME v${ours:-$later} is out (we build $REF)"
-echo "We build $NAME \`$REF\` (\`${VAR}_REF\` in \`scripts/versions.env\`). Newer releases:"
+where="\`${VAR}_REF\` in \`scripts/versions.env\`"
+[ "$VAR" != USTREAMER ] || where="\`packages/ustreamer/PKGBUILD\`"
+echo "We build $NAME \`$REF\` ($where). Newer releases:"
 echo
 echo "| Tag | Commit | What it means |"
 echo "| --- | --- | --- |"
 [ -z "$ours" ] || row "$ours" "our line ($line): take it"
-[ -z "$later" ] || row "$later" "a later line: a port of our changes; can wait"
+[ -z "$later" ] || row "$later" "${LATER:-a later line: a port of our changes; can wait}"
 echo
 echo "Taking one: $HOW"
 echo
