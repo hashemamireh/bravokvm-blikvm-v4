@@ -42,6 +42,8 @@ NAME=bravokvm-blikvm-v4; [ $PROFILE = dev ] && NAME=bravokvm-blikvm-v4-dev
 IMG=$OUT/$NAME.img
 MNT=$WORK/mnt
 [ -d "$ROOT/usr/lib/kvmd" ] || { echo "run build-rootfs.sh first"; exit 1; }
+[ -f "$ROOT/usr/lib/kvmd/main.yaml" ] \
+	|| { echo "$ROOT is a base rootfs, without our packages: run build-packages.sh, then build-rootfs.sh"; exit 1; }
 GIT="git -c safe.directory=* -C $REPO"
 COMMIT=$($GIT rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 $GIT diff --quiet HEAD 2>/dev/null || COMMIT="$COMMIT-dirty"
