@@ -32,6 +32,9 @@ kvmd-htpasswd set admin
 ro
 ```
 
+The front display shows a red bar until both the `root` and the web UI
+password are changed. It does not check IPMI's.
+
 ## 2. Two-factor login for the web UI
 
 kvmd supports time-based one-time codes (TOTP), as in any authenticator app.
@@ -153,5 +156,30 @@ certificates, PiKVM's `kvmd-certbot` works as described in PiKVM's
 - Bluetooth is off, and so are LLMNR and multicast DNS in the resolver;
   `ENABLE_AVAHI=1` in `pikvm.txt` turns on mDNS announcements if you want
   them.
+- Updates are signed. `pacman` installs only packages and databases signed by
+  bravoKVM's key (fingerprint `294B 2228 3CAC 56F1 666F 809B 8719 2822 4C84
+  85AA`) or, for PiKVM's packages, by PiKVM's. The key comes as the package
+  `bravokvm-keyring`, so changes to it (a new expiry date, a new signing
+  subkey) arrive with ordinary updates.
+
+## If updates fail with a key error
+
+A device that was not updated for a long time can miss a change to the
+signing key: `pacman -Syu` then reports an expired or unknown key for
+`bravokvm`. Replace the key by hand from the project's repository, checking
+the fingerprint above:
+
+```sh
+rw
+curl -fsSLO https://raw.githubusercontent.com/hashemamireh/bravokvm-blikvm-v4/main/keys/bravokvm-packages.asc
+gpg --show-keys bravokvm-packages.asc   # must show the fingerprint above
+pacman-key --add bravokvm-packages.asc
+pacman-key --lsign-key 294B22283CAC56F1666F809B871928224C8485AA
+pacman -Syu
+ro
+```
+
+The update installs the current `bravokvm-keyring`, which keeps the key
+current from then on.
 
 To report a security problem, see `SECURITY.md`.

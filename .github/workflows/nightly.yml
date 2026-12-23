@@ -1,9 +1,11 @@
-# Every night: build everything against today's Arch Linux ARM and PiKVM
-# packages, so breakage shows up early. If a PiKVM package changed (against
-# testing, and against the lock already proposed), upload the new lock's
-# snapshot, push it to the branch refresh/packages, open or update its pull
-# request, and start the build workflow on it: that gives the pull request
-# its check and an image to test on a board.
+# Every night, "look": does PiKVM's repo have a package version we have
+# neither in testing nor in the lock already proposed? If so, and in any case
+# on Sundays (UTC) and in runs started by hand, "refresh" builds everything
+# against today's Arch Linux ARM and PiKVM packages, so breakage shows up
+# early. If a PiKVM package changed, it uploads the new lock's snapshot,
+# pushes it to the branch refresh/packages, opens or updates its pull
+# request, and starts the build workflow's quick checks on it. This run's
+# build is what shows that the new lock works.
 # Also, the "watch" job: one issue per watch when something needs attention
 # (scripts/report-issue.sh):
 #   - Linux, U-Boot, TF-A or PiKVM's ustreamer has a release newer than the
@@ -72,12 +74,49 @@ jobs:
           tail -n +2 "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
           bash scripts/report-issue.sh "$RUNNER_TEMP/report.md" "$PREFIX" ${AGAIN:+"$AGAIN"}
           [ "$FAIL" != true ] || { echo "::error::$(head -1 "$RUNNER_TEMP/report.md")"; exit 1; }
-  refresh:
+  look:
     if: github.repository == 'hashemamireh/bravokvm-blikvm-v4'
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: testing
+          persist-credentials: false
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Exit 1: nothing changed. Anything else but 0: could not tell.
+          updates() { local rc=0; bash scripts/pikvm-updates.sh "$@" || rc=$?; [ "$rc" -le 1 ] || exit "$rc"; return "$rc"; }
+          build=false
+          if [ "$EVENT" != schedule ]; then
+            build=true why="started by hand"
+          elif [ "$(date -u +%u)" = 7 ]; then
+            build=true why="the weekly build"
+          elif ! updates; then
+            why="no PiKVM package changed"
+          elif git fetch -q --depth 1 origin refresh/packages 2>/dev/null \
+            && git show FETCH_HEAD:rootfs/packages.lock > "$RUNNER_TEMP/proposed.lock" \
+            && ! updates "$RUNNER_TEMP/proposed.lock"; then
+            why="the open proposal (refresh/packages) already has these PiKVM versions"
+          else
+            build=true why="PiKVM packages changed"
+          fi
+          echo "build=$build: $why" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+  refresh:
+    needs: look
+    if: needs.look.outputs.build == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     env:
       WORK: /home/runner/blikvm-work
+      # The kernel and U-Boot compile through ccache (scripts/common.sh).
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,10 +124,31 @@ jobs:
           fetch-depth: 0
       - name: Build tools
         run: sh scripts/ci-deps.sh
+      - name: Compiler version (part of the ccache key)
+        id: gcc
+        run: echo "version=$(gcc -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-${{ hashFiles('scripts/versions.env', 'configs/linux/**', 'configs/u-boot/**', 'patches/linux/**', 'dts/**') }}
+          restore-keys: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-
+      - run: ccache --zero-stats
       - name: Build with today's packages
         run: |
           cp rootfs/packages.lock "$RUNNER_TEMP/old.lock"
           FREE_DISK=1 bash scripts/ci-build.sh --refresh
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
+      # Scheduled runs belong to main, whose caches every branch can read.
+      - name: Save ccache
+        if: always() && github.event_name == 'schedule' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-gcc${{ steps.gcc.outputs.version }}-${{ hashFiles('scripts/versions.env', 'configs/linux/**', 'configs/u-boot/**', 'patches/linux/**', 'dts/**') }}
       - name: What changed
         id: diff
         run: |
@@ -141,14 +201,15 @@ jobs:
           git commit -m "Refresh packages.lock ($(date -u +%Y-%m-%d))" rootfs/packages.lock
           git push --force origin refresh/packages
           # Pushes made with this workflow's token start no workflows; a
-          # dispatch does. Its run is the pull request's check and image.
-          gh workflow run build.yml --ref refresh/packages
+          # dispatch does. Its run is the pull request's checks; the build
+          # is this one.
+          gh workflow run build.yml --ref refresh/packages -f full=false
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           title="Package refresh $(date -u +%Y-%m-%d)"
           {
             echo "The nightly build with today's packages ($run_url) passed. Its lock is on the branch \`refresh/packages\`."
             echo
-            echo "The build workflow's run on \`refresh/packages\` is this pull request's check. Merge it into \`testing\` when it passes; then test that build of \`testing\` on a board, publish it and merge \`testing\` into \`main\` (docs/update-runbook.md)."
+            echo "Merge it into \`testing\`, which builds it; then test that build of \`testing\` on a board, publish it and merge \`testing\` into \`main\` (docs/update-runbook.md)."
             echo
             echo "Later nights update this pull request only if a PiKVM package changes again."
             echo

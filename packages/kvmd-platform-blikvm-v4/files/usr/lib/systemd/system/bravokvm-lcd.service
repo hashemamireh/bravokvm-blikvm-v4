@@ -8,10 +8,13 @@ After=kvmd.service network.target
 [Service]
 User=bravokvm-lcd
 Group=bravokvm-lcd
-# A copy of kvmd's password file (owner-only), to warn while the web UI
-# still has the default password. bravokvm-lcd-htpasswd.path restarts the
-# service when the file changes.
+# To warn while a default password is still set: a copy of kvmd's password file
+# (owner-only) for the web UI, and for root a check that runs as root (+) and
+# leaves only its answer in /run. If the check fails (-), the display still
+# starts. bravokvm-lcd-htpasswd.path restarts the service when either
+# password changes.
 LoadCredential=htpasswd:/etc/kvmd/htpasswd
+ExecStartPre=-+/usr/lib/blikvm/default-root-password
 ExecStart=/usr/lib/blikvm/lcd
 Restart=on-failure
 RestartSec=5

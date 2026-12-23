@@ -21,22 +21,22 @@ cp "$REPO/dts/sun50i-h616-blikvm-v4.dts" "$DTSDIR/"
 grep -q 'sun50i-h616-blikvm-v4.dtb' "$DTSDIR/Makefile" \
 	|| echo 'dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h616-blikvm-v4.dtb' >> "$DTSDIR/Makefile"
 log "config: arm64 defconfig + configs/linux/blikvm-v4.config"
-make -C "$L" O="$B" defconfig >/dev/null
+make -C "$L" O="$B" CC="$KCC" defconfig >/dev/null
 (cd "$L" && KCONFIG_CONFIG="$B/.config" scripts/kconfig/merge_config.sh -m -O "$B" \
 	"$B/.config" "$REPO/configs/linux/blikvm-v4.config" >"$OUT/kconfig-merge.log" 2>&1)
-make -C "$L" O="$B" olddefconfig >/dev/null
+make -C "$L" O="$B" CC="$KCC" olddefconfig >/dev/null
 # Report fragment options that did not survive olddefconfig.
 grep -E '^CONFIG_' "$REPO/configs/linux/blikvm-v4.config" | while IFS= read -r line; do
 	grep -qxF "$line" "$B/.config" || echo "not applied: $line (now: $(grep -E "^(# )?${line%%=*}[= ]" "$B/.config" || echo unset))"
 done | tee "$OUT/kconfig-not-applied.txt"
 log "building Image, modules, dtbs (-j$JOBS)"
-make -C "$L" O="$B" -j"$JOBS" Image modules allwinner/sun50i-h616-blikvm-v4.dtb W=1 \
+make -C "$L" O="$B" CC="$KCC" -j"$JOBS" Image modules allwinner/sun50i-h616-blikvm-v4.dtb W=1 \
 	>"$OUT/linux-build.log" 2>&1 || { tail -40 "$OUT/linux-build.log"; exit 1; }
 grep -E 'sun50i-h616-blikvm-v4' "$OUT/linux-build.log" | grep -iE 'warning|error' || echo "no warnings for the board DTS"
 cp "$B/arch/arm64/boot/Image" "$OUT/Image"
 cp "$B/arch/arm64/boot/dts/allwinner/sun50i-h616-blikvm-v4.dtb" "$OUT/"
 cp "$B/.config" "$OUT/linux.config"
-make -C "$L" O="$B" -s kernelrelease > "$OUT/kernelrelease"
+make -C "$L" O="$B" CC="$KCC" -s kernelrelease > "$OUT/kernelrelease"
 ls -l "$OUT/Image" "$OUT/sun50i-h616-blikvm-v4.dtb"; cat "$OUT/kernelrelease"
 # Which commit of the kernel's inputs this is; build-packages.sh refuses to
 # package a kernel built from older ones.

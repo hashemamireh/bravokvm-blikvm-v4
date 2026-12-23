@@ -10,6 +10,11 @@ OUT=$WORK/out
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 1)}
 mkdir -p "$SRC" "$OUT"
 log() { printf '\n==> %s\n' "$*"; }
+# The C compiler for the kernel and U-Boot: through ccache when CCACHE_DIR is
+# set and ccache is installed (CI keeps that directory between runs). Every
+# make of a tree must use the same CC, or kbuild rebuilds it all.
+KCC=gcc
+if [ -n "${CCACHE_DIR:-}" ] && command -v ccache >/dev/null 2>&1; then KCC="ccache gcc"; fi
 
 # The commits that changed these paths, a number that only grows on main.
 git_count() { git -c safe.directory='*' -C "$REPO" rev-list --count HEAD -- "$@"; }
@@ -25,6 +30,7 @@ pkg_version() {
 			[ -f "$OUT/kernelrelease" ] || return 1
 			echo "$(sed 's/-dirty$//; s/-//g' "$OUT/kernelrelease")-$(git_count $LINUX_INPUTS packages/linux-blikvm-v4)" ;;
 		kvmd-platform-blikvm-v4) echo "$(git_count packages/kvmd-platform-blikvm-v4 scripts/rebrand.py branding/web)-1" ;;
+		bravokvm-keyring) echo "$(git_count keys packages/bravokvm-keyring)-1" ;;
 		*) (cd "$REPO/packages/$1" && bash -c 'source ./PKGBUILD >/dev/null 2>&1; echo "$pkgver-$pkgrel"') ;;
 	esac
 }

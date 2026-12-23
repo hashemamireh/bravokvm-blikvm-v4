@@ -5,6 +5,7 @@
 #
 #   linux-blikvm-v4          packages the kernel build-kernel.sh built
 #   kvmd-platform-blikvm-v4  packages/kvmd-platform-blikvm-v4/files
+#   bravokvm-keyring         keys/bravokvm-packages.asc, the pinned key
 #   others                   built from source by their PKGBUILD
 #
 #   scripts/build-packages.sh [name ...]     default: every packages/*/
@@ -15,7 +16,9 @@
 # stops: rebuild the rootfs with --refresh first.
 set -euo pipefail
 if [ "$(id -u)" != 0 ]; then
-	exec sudo WORK="${WORK:-$HOME/blikvm-work}" bash "$0" "$@"
+	# CCACHE_DIR keeps the kernel's CC as it was built (common.sh); root
+	# compiles nothing here, and CCACHE_DISABLE keeps it out of the cache.
+	exec sudo WORK="${WORK:-$HOME/blikvm-work}" CCACHE_DIR="${CCACHE_DIR:-}" CCACHE_DISABLE=1 bash "$0" "$@"
 fi
 . "$(dirname "$0")/common.sh"
 ROOT=$WORK/rootfs
@@ -61,13 +64,13 @@ for name in "${names[@]}"; do
 		linux-blikvm-v4)
 			# The kernel's build, staged for its PKGBUILD. modules_install
 			# strips and then signs the modules.
-			[ "$(cat "$OUT/kernelrelease")" = "$(make -s -C "$SRC/linux" O="$WORK/build/linux" kernelrelease)" ] \
+			[ "$(cat "$OUT/kernelrelease")" = "$(make -s -C "$SRC/linux" O="$WORK/build/linux" CC="$KCC" kernelrelease)" ] \
 				|| { echo "out/kernelrelease is not the kernel tree's: run build-kernel.sh"; exit 1; }
 			[ "$(cat "$OUT/linux-inputs" 2>/dev/null)" = "$(git_count $LINUX_INPUTS)" ] \
 				|| { echo "the kernel's inputs changed since it was built: run build-kernel.sh"; exit 1; }
 			kr=$(cat "$OUT/kernelrelease")
 			stage=$(mktemp -d)
-			make -s -C "$SRC/linux" O="$WORK/build/linux" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
+			make -s -C "$SRC/linux" O="$WORK/build/linux" CC="$KCC" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
 			mods=$(find "$stage" -maxdepth 4 -type d -path "*/lib/modules/$kr")
 			[ -n "$mods" ] || { echo "modules_install left no lib/modules/$kr"; exit 1; }
 			mkdir -p "$work/prebuilt/modules"
@@ -80,11 +83,19 @@ for name in "${names[@]}"; do
 			cp "$REPO/scripts/rebrand.py" "$work/prebuilt/"
 			cp -r "$REPO/branding/web" "$work/prebuilt/branding"
 			deps=--nodeps ;;   # its dependencies are runtime ones, some of them ours
+		bravokvm-keyring)
+			# Only the key versions.env pins goes to devices.
+			key=$REPO/keys/bravokvm-packages.asc
+			gpg --show-keys --with-colons "$key" | awk -F: '/^pub/ { p = 1; next } p && /^fpr/ { print $10; exit }' \
+				| grep -qx "$BRAVOKVM_KEY_FPR" || { echo "$key is not the pinned key $BRAVOKVM_KEY_FPR"; exit 1; }
+			mkdir -p "$work/prebuilt"
+			cp "$key" "$work/prebuilt/"
+			deps=--nodeps ;;
 	esac
 	echo "version $ver"
 	rm -f "$DEST/$name-"[0-9]*.pkg.tar.*   # older builds of it
 	arch-chroot "$CH" chown -R pkgbuild: /work/src /work/out
-	arch-chroot "$CH" runuser -u pkgbuild -- env BRAVOKVM_PKGVER="$ver" bash -c \
+	arch-chroot "$CH" runuser -u pkgbuild -- env BRAVOKVM_PKGVER="$ver" BRAVOKVM_KEY_FPR="$BRAVOKVM_KEY_FPR" bash -c \
 		"cd /work/src/$name && PKGDEST=/work/out makepkg $deps --noconfirm --cleanbuild --force"
 	rm -rf "$work/prebuilt"
 done

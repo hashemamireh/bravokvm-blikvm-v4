@@ -1,0 +1,33 @@
+From 6502126b7141cb9a983ed9495ae29760c264b103 Mon Sep 17 00:00:00 2001
+From: Hashem Amireh <30195447+hashemamireh@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:23:18 -0500
+Subject: [PATCH] stream: wake the HTTP server after a snapshot is done
+
+A /snapshot request could hang until the client gave up. The JPEG thread
+exposes the new frame, which wakes the HTTP thread, and only then
+decrements snapshot_requested. If the HTTP thread runs first, it still
+sees a pending request and does not answer. Nothing wakes it again unless
+another JPEG is encoded, and with only H.264 clients none is: not even the
+timeout in _http_send_snapshot() is checked.
+
+Wake it once more after the decrement.
+---
+ src/ustreamer/stream.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/ustreamer/stream.c b/src/ustreamer/stream.c
+index 7d1e970..bac4c32 100644
+--- a/src/ustreamer/stream.c
++++ b/src/ustreamer/stream.c
+@@ -346,6 +346,8 @@ static void *_jpeg_thread(void *v_ctx) {
+ 				_stream_expose_jpeg(stream, job->dest);
+ 				if (atomic_load(&stream->run->http->snapshot_requested) > 0) { // Process real snapshots
+ 					atomic_fetch_sub(&stream->run->http->snapshot_requested, 1);
++					// The refresher may have run before the decrement and found no fresh snapshot
++					event_active(stream->run->http->jpeg_refresher, 0, 0);
+ 				}
+ 				US_LOG_PERF("JPEG: ##### Encoded JPEG exposed; worker=%s, latency=%.3Lf",
+ 					wr->name, us_get_now_monotonic() - job->dest->grab_begin_ts);
+-- 
+2.50.1 (Apple Git-155)
+

@@ -17,8 +17,11 @@ credentials and `pikvm.txt` settings. The differences are listed at the end.
 
 ## 1. Check the download
 
+(Built the image yourself? Go to step 2.)
+
 Download `bravokvm-blikvm-v4.img.xz` and `bravokvm-blikvm-v4.img.xz.sha256` from the
-release into one folder, then:
+[latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest)
+into one folder, then:
 
 ```bash
 shasum -a 256 -c bravokvm-blikvm-v4.img.xz.sha256    # macOS
@@ -71,13 +74,12 @@ editor (on macOS, TextEdit needs *Format → Make Plain Text*), keep the
 FIRST_BOOT=1
 WIFI_ESSID='My network'
 WIFI_PASSWD='my wi-fi password'
-WIFI_REGDOM=GB
 ```
 
 | Setting | What it does |
 |---|---|
 | `WIFI_ESSID`, `WIFI_PASSWD` | Join this Wi-Fi network (WPA2, or open if `WIFI_PASSWD` is empty) |
-| `WIFI_REGDOM` | Your country's two-letter code, for the channels allowed there |
+| `WIFI_REGDOM` | Optional: your country's two-letter code, such as `DE`. Set it if your Wi-Fi uses channel 12 or 13, which some countries allow; channels 1 to 11 work without it |
 | `WIFI_HIDDEN=1` | The network does not broadcast its name |
 | `WIFI_WPA3=1` or `WIFI_WPA23=1` | WPA3 only, or WPA2/WPA3 mixed |
 | `ETH_ADDR`, `ETH_GW`, `ETH_DNS` | Static Ethernet address, e.g. `ETH_ADDR=192.168.1.50/24` (`WIFI_ADDR` and so on for Wi-Fi) |
@@ -110,14 +112,14 @@ It:
 
 ## 5. Find the device
 
+- **Front display:** it shows the device's name and addresses. Press the SW2
+  button for the next screen, a QR code that opens the web UI on a phone.
 - **Router:** look in its list of connected devices (DHCP clients) for
   `blikvm`.
 - **`blikvm.local`:** only if you set `ENABLE_AVAHI=1` (step 3). It is off by
   default, as on PiKVM OS.
 - **Serial console:** the USB-C power port is also a USB serial console
   (115200 baud). Log in there and run `ip addr`.
-
-The front-panel LCD does not show anything yet.
 
 ## 6. Log in and change the passwords
 
@@ -179,5 +181,6 @@ the same way as in step 2.
   image.
 - **Front-panel display.** Network addresses, a QR code for the web UI,
   system and KVM state; SW2 changes the screen, SW1 turns it off. A red bar
-  while the web UI password is still `admin`.
+  warns while the web UI or `root` password is still the default, and says
+  which.
 - **Hardware not supported yet:** ATX power and reset control is untested.

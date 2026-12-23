@@ -78,7 +78,7 @@ Status on 2026-12-05: a card built from this repo boots, and these work on hardw
 
   Alternatively, a kernel `panel-mipi-dbi` / `st7789v` DRM driver with a console on it.
 
-  Done 2026-12-15: `/usr/lib/blikvm/lcd` (Python, Pillow) run by `bravokvm-lcd.service` as its own user `bravokvm-lcd` (groups spi, gpio, kvmd, kvmd-selfauth, like PiKVM's kvmd-oled). Screens: network (hostname, eth0/wlan0 state and address), QR code for `https://<ip>/`, system (uptime, CPU, temperature, memory, eth0 traffic), KVM (video, who is watching: WebRTC / MJPEG / VNC, target USB, keyboard and mouse). SW2 changes the screen, SW1 toggles the backlight. A red bar warns while the web UI password is admin/admin (a copy of `/etc/kvmd/htpasswd` through `LoadCredential=`; `bravokvm-lcd-htpasswd.path` restarts the display when the password changes). The panel is mounted turned 90°, so the image is counter-rotated in software; it needs display inversion. About 1% of one core. A WebRTC viewer stays listed for up to ~10 s after leaving (ustreamer's sink client timeout).
+  Done 2026-12-15: `/usr/lib/blikvm/lcd` (Python, Pillow) run by `bravokvm-lcd.service` as its own user `bravokvm-lcd` (groups spi, gpio, kvmd, kvmd-selfauth, like PiKVM's kvmd-oled). Screens: network (hostname, eth0/wlan0 state and address), QR code for `https://<ip>/`, system (uptime, CPU, temperature, memory, eth0 traffic), KVM (video, who is watching: WebRTC / MJPEG / VNC, target USB, keyboard and mouse). SW2 changes the screen, SW1 toggles the backlight. A red bar warns while the web UI password is admin/admin or root's is root/root (a copy of `/etc/kvmd/htpasswd` through `LoadCredential=`; `bravokvm-lcd-htpasswd.path` restarts the display when a password changes). The panel is mounted turned 90°, so the image is counter-rotated in software; it needs display inversion. About 1% of one core. A WebRTC viewer stays listed for up to ~10 s after leaving (ustreamer's sink client timeout).
 - [ ] **P2 Open questions from PLAN.md:**
   - [ ] Is there SPI NOR flash on SPI0?
   - [ ] Is the chip an H616 or an H618?
@@ -150,7 +150,7 @@ Compared with stock PiKVM OS: the same kvmd, nginx and auth stack, read-only roo
   To change:
   - **Release builds:** switch `build-rootfs.sh` to these defaults. Keep the random passwords and `AUTHORIZED_KEYS` as opt-in build overrides, like PiKVM's `make ROOT_PASSWD=…`.
   - **SSH overlay:** drop the key-only sshd override from the release overlay.
-  - **Warnings:** optionally warn on the LCD and the console while a default password is still set. This is a warning only, not a forced change.
+  - **Warnings:** optionally warn on the LCD and the console while a default password is still set. This is a warning only, not a forced change. Done on the LCD for the web UI and, since 2026-12-23, `root` (`/usr/lib/blikvm/default-root-password`, run as root when the display starts); not on the console.
 
   Done 2026-12-05 in `build-rootfs.sh` (PiKVM defaults with the same overrides) and `build-image.sh --dev` (random passwords and key-only SSH for dev). Not yet booted from a fresh card: see the fresh-flash test.
 
@@ -181,7 +181,9 @@ Arch Linux ARM and the PiKVM repo are rolling, and neither keeps an archive of o
 
 - [ ] **P1 Move off release candidates.** Use a Linux LTS (or stable) release and a U-Boot release once our patches apply.
 
-  Waiting (2026-12-06): Linux 7.4 is still at rc5 and 7.4 is the first release with our Ethernet, so there is nothing older to move to; it will likely be the 2026 LTS. U-Boot 2027.01 is due early January. Bump both when released, following `docs/update-runbook.md`. From 2026-12-19 the nightly workflow opens an issue when Linux 7.4, U-Boot 2027.01 (or any newer release, TF-A's too) is out.
+  Linux: moved to v7.4 on 2026-12-22 (it was v7.4-rc5; 7.4 is the first release with our Ethernet). Patch 0031, the EPHY's TX trim, is in it and dropped; the other patches apply unchanged. Next: its stable point releases.
+
+  Still open: U-Boot 2027.01, due early January (we build rc3). Bump it when released, following `docs/update-runbook.md`. From 2026-12-19 the nightly workflow opens an issue when Linux 7.4, U-Boot 2027.01 (or any newer release, TF-A's too) is out.
 
 - [ ] **P2 Bit-for-bit reproducibility.** Set `SOURCE_DATE_EPOCH`, and fix the KBUILD user, host and timestamp. Decide how this fits with module signing: a published signing key, or reproducible except for the signatures.
 
@@ -258,7 +260,9 @@ Not legal advice: verify before release.
   - **Found on the way:** the image build had been losing our Janus audio config (kvmd's package install replaced it; only the dev board's hand-edited copy had it). The overlay is now laid after the packages, and the release check and smoke test check it. Also, a kvmd update would have brought PiKVM's branding back: the platform package's pacman hook reruns `rebrand.py` after kvmd and pikvm-os-ro updates.
   - **Not packaged:** U-Boot. Writing the bootloader is the one update that can leave a board unbootable, and it rarely changes; a new image covers it.
   - **Still to do:** the first publish (upload the current lock's snapshot, push, test the CI image on the board, run the publish workflow).
-- [ ] **P2 Keyring package.** Devices hold our public key as it was when their image was built. Extending the signing subkey's expiry (2028-12-14), or replacing it, only reaches devices that get the new public key, so ship it as a package (`bravokvm-keyring`, like `archlinuxarm-keyring`: `/usr/share/pacman/keyrings/` and `pacman-key --populate`) well before then.
+- [x] **P2 Keyring package.** Devices hold our public key as it was when their image was built. Extending the signing subkey's expiry (2028-12-14), or replacing it, only reaches devices that get the new public key, so ship it as a package (`bravokvm-keyring`, like `archlinuxarm-keyring`: `/usr/share/pacman/keyrings/` and `pacman-key --populate`) well before then.
+
+  Done 2026-12-20: `packages/bravokvm-keyring` (key from `keys/`, checked against `BRAVOKVM_KEY_FPR`; version from commits to `keys/`), a dependency of `kvmd-platform-blikvm-v4`, so devices get it with an ordinary update. Images get the key only through it now; `build-rootfs.sh`, the release check and the smoke test check that pacman trusts it. A device that misses a key change can replace the key by hand (`docs/securing.md`).
 - [x] **P1 Gate kvmd updates.** Mirror PiKVM's packages into our repo only after a hardware smoke test, so a kvmd that needs an unported kernel patch never reaches users.
 
   Done 2026-12-15: the repo carries PiKVM's packages at the versions `rootfs/packages.lock` pins, with PiKVM's signatures, and devices no longer use PiKVM's repo. A new lock comes from the nightly build as a pull request; the image of that build is tested on a board before merging, and the publish workflow publishes only a build run that was tested. Arch Linux ARM's packages stay live, as on PiKVM; a Python bump there that PiKVM's packages need a rebuild for would show up as a failed nightly build.
@@ -275,6 +279,8 @@ Not legal advice: verify before release.
 - [x] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early. GitHub's free arm64 runners (`ubuntu-24.04-arm`) serve public repos; Actions is on by default, and workflows ask for `contents: write` themselves to publish releases.
 
   Done 2026-12-15, not yet run on GitHub: `build.yml` (each push and pull request: everything, from the pinned lock, with the image and the staged repo as artifacts), `nightly.yml` (the same with that day's packages; proposes the new lock when a PiKVM package changed), `publish.yml` (by hand: signs and publishes a tested build run's packages, in an archlinux container for `repo-add`). `scripts/ci-build.sh` is the sequence; `scripts/snapshot.sh` keeps each lock's files in a `snapshot-<id>` release, since Arch Linux ARM drops old packages. Actions are pinned by commit. The module signing key is now made fresh by each CI kernel build (§4's ephemeral key).
+
+  Changed 2026-12-23: each change is built once, on `testing`; pull requests from our own branches get `scripts/lint.sh` instead of a build, and the nightly workflow builds only when PiKVM has new packages, and on Sundays.
 - [x] **P1 Update runbook:**
   - **kvmd:**
     - Diff PiKVM's platform configs (`v2-hdmiusb-rpi4.yaml`) and `linux-rpi-pikvm` patches since the last sync.
@@ -299,7 +305,7 @@ Not legal advice: verify before release.
 
 - [x] **P1 README:** split it into a user section (what it is, status, flash, first boot, update) and a developer section (build, dev loop).
 
-  Done 2026-12-06: "Using bravoKVM" and "For developers" sections.
+  Done 2026-12-06: "Using bravoKVM" and "For developers" sections. Rewritten 2026-12-22 for users only: what works and what is untested, install, update, build. The developer half is now `docs/development.md`.
 
 - [x] **P1 `docs/ethernet.md`:** move the long history to an appendix, and keep the resolution and the open questions.
 

@@ -114,9 +114,9 @@
  *
  * This board's EPHY is an AC300: SID efuse 0x2c reads 0x0506, bit 8 set,
  * calibration (TX trim) 6. The mainline AC300 driver (v7.4) powers it up
- * itself, but programs that trim as 6 + 3, which wraps to -7, the weakest
- * TX level: the link then drops with some partners. patches/linux/0031
- * programs the factory 6.
+ * itself and programs that trim. (Up to v7.4-rc5 it wrote 6 + 3, which
+ * wraps to -7, the weakest TX level: the link then dropped with some
+ * partners. James Hilliard's fix is in v7.4.)
  * Its 24 MHz input clock is the 24 MHz oscillator routed through PWM5's
  * hardware bypass onto PA12, which is wired to the AC300 inside the package.
  * The H616 PWM driver exports that bypass as clock <&pwm 5>: James
