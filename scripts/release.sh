@@ -44,10 +44,12 @@ check)
 	# The release's tag belongs on main.
 	git merge-base --is-ancestor "$sha" HEAD 2>/dev/null \
 		|| die "the run's commit is not in main yet: merge testing into main first"
-	# The image has the update address of its commit written into it.
-	url=$(git show "$sha:scripts/versions.env" | sed -n 's/^BRAVOKVM_REPO_URL=//p')
-	[ "$url" = "$(sed -n 's/^BRAVOKVM_REPO_URL=//p' scripts/versions.env)" ] \
-		|| die "this image updates from another address ($url): use a newer build"
+	# The workflow runs main's scripts, and gathers the sources of main's
+	# package set. versions.env also has the update address, which is
+	# written into the image.
+	changed=$(git diff --name-only "$sha" HEAD -- rootfs/packages.lock packages scripts/versions.env)
+	[ -z "$changed" ] || die "main has changed since this build, so release a newer one:
+$changed"
 	have=$($GH api "repos/$GITHUB_REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired | not) | .name')
 	for a in image repo logs; do
 		grep -qx "$a" <<< "$have" \
