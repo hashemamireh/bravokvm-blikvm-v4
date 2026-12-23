@@ -1,13 +1,15 @@
 # PiKVM's ustreamer recipe (pikvm/packages, packages/ustreamer at 6.67-1),
-# with bravoKVM's patch: JPEG frames go straight to an H.264 encoder that
-# takes JPEG, such as the H616 video engine's (/dev/video11), instead of being
-# decoded on the CPU first. pkgrel 1.1 sorts just above PiKVM's 6.67-1.
+# with bravoKVM's patches. pkgrel 1.x sorts just above PiKVM's 6.67-1.
+#   0001  JPEG frames go straight to an H.264 encoder that takes JPEG, such as
+#         the H616 video engine's (/dev/video11), instead of being decoded on
+#         the CPU first.
+#   0002  Snapshots no longer hang now and then while only WebRTC is watching.
 #
 # Maintainer: Maxim Devaev <mdevaev@gmail.com> [Software author]
 
 pkgname=ustreamer
 pkgver=6.67
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="Lightweight and fast MJPEG-HTTP streamer"
 url="https://github.com/pikvm/ustreamer"
 license=(GPL-3.0-or-later)
@@ -15,9 +17,11 @@ arch=(i686 x86_64 armv6h armv7h aarch64)
 depends=(libdrm janus-gateway-pikvm alsa-lib opus speexdsp libjpeg-turbo libevent libbsd libgpiod systemd)
 makedepends=(git)
 source=(${pkgname}::"git+https://github.com/pikvm/ustreamer#commit=v${pkgver}"
-	0001-m2m-pass-JPEG-frames-to-encoders-that-take-JPEG.patch)
+	0001-m2m-pass-JPEG-frames-to-encoders-that-take-JPEG.patch
+	0002-stream-wake-the-HTTP-server-after-a-snapshot-is-done.patch)
 sha256sums=(SKIP
-	0f3ee82a0168f2cef8b9614cac858015e8da0ac65c0ae53ad922cf78006af3d2)
+	0f3ee82a0168f2cef8b9614cac858015e8da0ac65c0ae53ad922cf78006af3d2
+	d1af788ff1c3f9d2f857373d3f2256a696b4826c5db38e29be1627a8f7cf5373)
 
 
 _options="WITH_V4P=1 WITH_GPIO=1 WITH_SYSTEMD=1"
@@ -36,6 +40,7 @@ fi
 prepare() {
 	cd "$srcdir/$pkgname"
 	patch -Np1 -i "$srcdir/0001-m2m-pass-JPEG-frames-to-encoders-that-take-JPEG.patch"
+	patch -Np1 -i "$srcdir/0002-stream-wake-the-HTTP-server-after-a-snapshot-is-done.patch"
 }
 
 build() {

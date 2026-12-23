@@ -32,6 +32,9 @@ kvmd-htpasswd set admin
 ro
 ```
 
+The front display shows a red bar until both the `root` and the web UI
+password are changed. It does not check IPMI's.
+
 ## 2. Two-factor login for the web UI
 
 kvmd supports time-based one-time codes (TOTP), as in any authenticator app.

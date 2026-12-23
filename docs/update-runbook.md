@@ -96,7 +96,7 @@ By hand, in the build VM:
    - PiKVM's platform config for USB-HDMI devices, `configs/kvmd/main/v2-hdmiusb-rpi4.yaml` in [kvmd](https://github.com/pikvm/kvmd), against ours in `packages/kvmd-platform-blikvm-v4/files/usr/lib/kvmd/main.yaml`
    - kvmd's Janus config (`/etc/kvmd/janus/`), against ours in `rootfs/overlay/etc/kvmd/janus/`. Devices keep ours on update and get kvmd's new one as `.pacnew`.
    - their kernel patches in [`packages/linux-rpi-pikvm`](https://github.com/pikvm/packages/tree/master/packages/linux-rpi-pikvm), against `patches/linux/`. A new gadget patch can mean kvmd now expects a kernel feature we do not have. The nightly workflow opens an issue when they change (below).
-   - their ustreamer, against ours (`packages/ustreamer/PKGBUILD`). We rebuild PiKVM's recipe with our patch at a fixed version, so a new ustreamer does not arrive by itself: rebase the patch and bump the recipe. The nightly workflow opens an issue when PiKVM releases one.
+   - their ustreamer, against ours (`packages/ustreamer/PKGBUILD`). We rebuild PiKVM's recipe with our patches at a fixed version, so a new ustreamer does not arrive by itself: rebase the patches and bump the recipe. The nightly workflow opens an issue when PiKVM releases one.
 2. **Take the snapshot** in the build VM:
    ```bash
    limactl shell builder -- bash "$PWD/scripts/build-rootfs.sh" --refresh

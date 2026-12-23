@@ -182,5 +182,6 @@ the same way as in step 2.
   image.
 - **Front-panel display.** Network addresses, a QR code for the web UI,
   system and KVM state; SW2 changes the screen, SW1 turns it off. A red bar
-  while the web UI password is still `admin`.
+  warns while the web UI or `root` password is still the default, and says
+  which.
 - **Hardware not supported yet:** ATX power and reset control is untested.
