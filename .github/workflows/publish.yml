@@ -1,50 +1,142 @@
-# Publish the packages of one build run to the package repo devices update
-# from (the "packages" release). Run it by hand from main, with the ID of a
-# build run on testing whose image passed scripts/smoke-test.sh on a BliKVM
-# v4: devices then get exactly the packages that were tested. Then merge
-# testing into main.
+# Release one build run of testing under a version number: its image, with
+# its complete source, as a GitHub release, and its packages as the repo
+# devices update from (GitHub Pages). Run it by hand from main, after that
+# build's image passed scripts/smoke-test.sh on a BliKVM v4 and testing was
+# merged into main. People who flash and devices that update then get
+# exactly what was tested.
+#
+# Nothing is public until the last job: it makes the release as a draft,
+# puts the packages online, then makes the release public. If a job fails,
+# run the failed jobs again; the sources fetched so far are kept.
 name: publish
+run-name: publish ${{ inputs.version }}
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to release, such as 1.0.0"
+        required: true
       run_id:
-        description: "Build run on testing to publish (the number in its URL); its image passed the smoke test"
+        description: "Build run on testing to release (the number in its URL); its image passed the smoke test"
         required: true
 permissions:
-  contents: write # the release
-  actions: read # the run's artifact
+  contents: read
 concurrency:
   group: publish
   cancel-in-progress: false
+defaults:
+  run:
+    shell: bash # with pipefail, and in the containers too
 jobs:
-  publish:
+  check:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # the run
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/release.sh check "$RUN" "$VERSION" | tee -a "$GITHUB_OUTPUT"
+
+  # The complete source of everything in the image, which the GPL asks of
+  # us. Starts from the last release's, so only what changed is fetched.
+  sources:
+    needs: check
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel # makepkg
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    env:
+      WORK: /var/tmp/blikvm-work
+      NAME: bravokvm-blikvm-v4-sources
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git mercurial
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # main's scripts; "check" made sure its lock and recipes are the build's
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: logs # linux.config
+          path: logs
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: What an earlier, failed try fetched
+        id: earlier
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/sources
+          key: sources-${{ needs.check.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sources-${{ needs.check.outputs.sha }}-
+      - name: The last release's sources
+        if: steps.earlier.outputs.cache-matched-key == ''
+        run: |
+          mkdir -p "$WORK/sources"
+          url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/$NAME.tar
+          code=$(curl -sSL --retry 5 -o "$WORK/last.tar" -w '%{http_code}' "$url")
+          case $code in
+            200) tar -xf "$WORK/last.tar" -C "$WORK/sources" --strip-components=1 ;;
+            404) echo "no release has sources yet: fetching everything" ;;
+            *) echo "$url: HTTP $code"; exit 1 ;;
+          esac
+          rm -f "$WORK/last.tar"
+      - name: Gather
+        env:
+          SOURCE_COMMIT: ${{ needs.check.outputs.sha }}
+        run: |
+          mkdir -p "$WORK/out"
+          cp "$(find logs -name linux.config | head -1)" "$WORK/out/linux.config"
+          rm -rf logs
+          bash scripts/snapshot.sh fetch
+          bash scripts/gather-sources.sh
+      - name: Keep what was fetched, for the next try
+        if: failure() || cancelled()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/sources
+          key: sources-${{ needs.check.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: One file
+        run: |
+          rm -rf "$WORK/src" "$WORK/srcgit" "$WORK/pkgcache" "$WORK/dl"
+          tar -C "$WORK" --transform "s|^sources|$NAME|" -cf "$NAME.tar" sources
+          ls -l "$NAME.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sources
+          path: ${{ env.NAME }}.tar
+          compression-level: 0
+          retention-days: 7
+
+  packages:
+    needs: [check, sources]
     runs-on: ubuntu-24.04
     # The signing key's secrets live in this environment, which only main
     # can use (Settings, Environments): only reviewed, tested workflow code
     # ever sees them.
     environment: packages
     container: archlinux:base # repo-add
+    permissions:
+      contents: read
+      actions: read # the run's artifact
     steps:
       - name: Tools
-        run: pacman -Syu --noconfirm --needed git github-cli gnupg
+        run: pacman -Syu --noconfirm --needed git gnupg
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.run_id }}
-        run: |
-          case $RUN in *[!0-9]*|'') echo "run_id must be a number"; exit 1 ;; esac
-          r=$(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" \
-            --json workflowName,headBranch,conclusion,event \
-            --jq '"\(.workflowName) \(.headBranch) \(.conclusion) \(.event)"')
-          echo "run $RUN: $r"
-          case $r in
-            "build testing success push"|"build testing success workflow_dispatch") ;;
-            *) echo "not a successful build run on testing"; exit 1 ;;
-          esac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: repo
@@ -64,7 +156,52 @@ jobs:
           SIGN_KEY="$BRAVOKVM_SIGNING_SUBKEY!" PASSPHRASE_FILE="$GNUPGHOME/passphrase" \
             bash scripts/repo-index.sh repo
           rm -rf "$GNUPGHOME"
-      - name: Publish
+      - name: The site, with the last release's packages too
+        run: bash scripts/repo-site.sh repo site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+          retention-days: 7
+
+  release:
+    needs: [check, packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the release
+      actions: read # the run's image
+      pages: write
+      id-token: write # GitHub Pages checks who deploys
+    environment:
+      name: github-pages # only main may use it
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: files
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sources
+          path: files
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/repo-publish.sh repo
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: bash scripts/release.sh draft "$VERSION" "$SHA" files
+      - name: Put the packages online
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Make the release public
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          bash scripts/release.sh publish "$VERSION" | tee "$RUNNER_TEMP/out"
+          echo "url=$(tail -1 "$RUNNER_TEMP/out")" >> "$GITHUB_OUTPUT"

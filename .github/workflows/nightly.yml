@@ -209,7 +209,7 @@ jobs:
           {
             echo "The nightly build with today's packages ($run_url) passed. Its lock is on the branch \`refresh/packages\`."
             echo
-            echo "Merge it into \`testing\`, which builds it; then test that build of \`testing\` on a board, publish it and merge \`testing\` into \`main\` (docs/update-runbook.md)."
+            echo "Merge it into \`testing\`, which builds it; then test that build of \`testing\` on a board, merge \`testing\` into \`main\` and release it (docs/update-runbook.md)."
             echo
             echo "Later nights update this pull request only if a PiKVM package changes again."
             echo

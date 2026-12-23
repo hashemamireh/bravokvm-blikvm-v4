@@ -2,11 +2,11 @@
 # Check the published package repo the way a device sees it
 # (BRAVOKVM_REPO_URL): the database's signature against keys/, and every
 # package it names: present, with the size and sha256 the database gives.
-# Catches a half-finished publish or a changed asset before devices do.
+# Catches a missing site or a changed file before devices do.
 #
 #   watch-repo.sh               prints an issue title, then its body
-#                               (Markdown); exits 1 if all is well or the
-#                               repo is not published yet
+#                               (Markdown); exits 1 if all is well or
+#                               nothing has been released yet
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 . "$REPO/scripts/versions.env"
@@ -15,7 +15,10 @@ trap 'rm -rf "$T"' EXIT
 get() { curl -sSL --retry 3 -o "$2" -w '%{http_code}' "$BRAVOKVM_REPO_URL/$1" || true; }
 
 code=$(get bravokvm.db "$T/db")
-[ "$code" != 404 ] || { echo "repo: not published yet" >&2; exit 1; }
+if [ "$code" = 404 ]; then
+	tags=$(git ls-remote --tags "https://github.com/$GITHUB_REPO" 'v*')
+	[ -n "$tags" ] || { echo "repo: nothing released yet" >&2; exit 1; }
+fi
 problems=()
 if [ "$code" != 200 ]; then
 	problems+=("\`bravokvm.db\`: HTTP $code")
@@ -50,6 +53,6 @@ echo "The published package repo ($BRAVOKVM_REPO_URL) is not what devices should
 echo
 printf -- '- %s\n' "${problems[@]}"
 echo
-echo "Devices refuse a database or package that does not verify, so updates stop until this is fixed. Usually a publish that did not finish: run the publish workflow again with the same build run. If an asset changed and no publish explains it, treat it as a security incident (\`SECURITY.md\`)."
+echo "Devices refuse a database or package that does not verify, so updates stop until this is fixed. To repair it, run the publish workflow again with the same build run and a new version number. If a file changed and no publish explains it, treat it as a security incident (\`SECURITY.md\`)."
 echo
 echo "Opened by the nightly workflow. It does not close this issue by itself."

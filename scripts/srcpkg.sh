@@ -1,6 +1,6 @@
 #!/bin/bash
-# One package's complete source, for gather-sources.sh. Runs inside the source
-# chroot as an unprivileged user:
+# One package's complete source, for gather-sources.sh. Runs on Arch
+# Linux (or in the source chroot) as an unprivileged user:
 #
 #   srcpkg.sh <pkgbase> <version> <outdir>
 #
@@ -13,18 +13,44 @@
 # Output: <outdir>/<pkgbase>-<version>.src.tar.xz (":" in the version as "-"),
 # with SOURCES.txt listing each version-control source, its URL and the exact
 # revision exported.
+#
+# RECIPES: the directory with the recipes; TMP: one for temporary files. The
+# defaults are where gather-sources.sh's chroot has them.
 set -eo pipefail   # not -u: makepkg's helpers rely on unset variables
 base=$1 ver=$2 out=$3
 CARCH=aarch64
 . /usr/share/makepkg/util/source.sh   # get_protocol, get_filename, ...
-recipe=/work/recipes/$base
-work=/work/tmp/$base
+work=${TMP:-/work/tmp}/$base
+recipe=$work/recipe   # a copy: makepkg and we may change it
 name=$base-${ver//:/-}
 stage=$work/stage/$name
 rm -rf "$work"; mkdir -p "$work/srcdest" "$stage"
+cp -a "${RECIPES:-/work/recipes}/$base" "$recipe"
 export SRCDEST=$work/srcdest GIT_TERMINAL_PROMPT=0
 G="git -c advice.detachedHead=false -c init.defaultBranch=main"
 cd "$recipe"
+# Git servers that are often down, for packages whose recipe also lists the
+# project's own release tarball of the same version: while the server does
+# not answer, that tarball is the source. makepkg gets a recipe without the
+# git source; the one we publish stays as it is.
+declare -A TARBALL_WILL_DO=([gdbm]=https://git.gnu.org.ua/gdbm.git)
+NOTE=
+if [ -n "${TARBALL_WILL_DO[$base]:-}" ] && ! timeout 60 $G ls-remote "${TARBALL_WILL_DO[$base]}" >/dev/null 2>&1; then
+	NOTE="${TARBALL_WILL_DO[$base]} did not answer: the source here is the project's release tarball of the same version."
+	echo "$NOTE"
+	cp PKGBUILD "$work/PKGBUILD"
+	cat >> PKGBUILD <<-END
+		for i in "\${!source[@]}"; do
+			if [[ \${source[i]} == *"${TARBALL_WILL_DO[$base]}"* ]]; then
+				unset "source[i]" "sha256sums[i]" "sha512sums[i]" "b2sums[i]"
+			fi
+		done
+		source=("\${source[@]}")
+		[ -z "\${sha256sums+x}\${sha256sums[*]}" ] || sha256sums=("\${sha256sums[@]}")
+		[ -z "\${sha512sums+x}\${sha512sums[*]}" ] || sha512sums=("\${sha512sums[@]}")
+		[ -z "\${b2sums+x}\${b2sums[*]}" ] || b2sums=("\${b2sums[@]}")
+	END
+fi
 mapfile -t SRC < <(set +e; source ./PKGBUILD >/dev/null 2>&1; printf '%s\n' "${source[@]}" "${source_aarch64[@]}" | grep .)
 
 url_of() { local u; u=$(get_url "$1"); u=${u#*+}; u=${u%%#*}; printf '%s\n' "${u%%\?*}"; }
@@ -57,15 +83,22 @@ for s in "${SRC[@]}"; do
 	esac
 done
 
-# Upstream hosts that are often down, and an official mirror of the same
-# files (makepkg still verifies the checksum, whichever one served it).
-declare -A MIRROR=([https://gmplib.org/download/gmp]=https://ftpmirror.gnu.org/gnu/gmp)
+# Upstream hosts that are often down (a directory, as a pattern), and an
+# official mirror of the same files. makepkg still verifies the checksum,
+# whichever one served it. GNU names signatures .sig, some projects .asc.
+declare -A MIRROR=(
+	["https://gmplib.org/download/gmp"]=https://ftpmirror.gnu.org/gnu/gmp
+	["https://www.nano-editor.org/dist/v*"]=https://ftpmirror.gnu.org/gnu/nano
+)
 for s in "${SRC[@]}"; do
-	u=$(get_url "$s"); m=${MIRROR[${u%/*}]:-}
+	u=$(get_url "$s"); m=
+	# shellcheck disable=SC2053 # a pattern
+	for k in "${!MIRROR[@]}"; do [[ ${u%/*} != $k ]] || m=${MIRROR[$k]}; done
 	[ -n "$m" ] || continue
-	f=$(get_filename "$s")
-	curl -fsSL --max-time 120 -o "$SRCDEST/$f" "$u" 2>/dev/null \
-		|| curl -fsSL --max-time 300 -o "$SRCDEST/$f" "$m/${u##*/}" || rm -f "$SRCDEST/$f"
+	f=$(get_filename "$s"); n=${u##*/}
+	curl -fsSL --connect-timeout 20 --max-time 120 -o "$SRCDEST/$f" "$u" 2>/dev/null \
+		|| curl -fsSL --max-time 300 -o "$SRCDEST/$f" "$m/$n" \
+		|| curl -fsSL --max-time 300 -o "$SRCDEST/$f" "$m/${n%.asc}.sig" || rm -f "$SRCDEST/$f"
 done
 
 # 2. makepkg downloads the rest and verifies every checksum, the git ones too
@@ -96,6 +129,7 @@ fi
 
 # 3. The source tree: the recipe directory, every downloaded file, VCS exports.
 cp -a "$recipe/." "$stage/"
+[ ! -f "$work/PKGBUILD" ] || cp "$work/PKGBUILD" "$stage/PKGBUILD"
 rm -rf "$stage/src" "$stage/pkg" "$stage/.blikvm-recipe"
 manifest=$stage/SOURCES.txt
 {
@@ -104,6 +138,7 @@ manifest=$stage/SOURCES.txt
 	echo "sources are plain trees of the revision below, without history; to"
 	echo "rebuild with makepkg, point each source entry at its directory."
 	echo
+	[ -z "$NOTE" ] || echo "$NOTE"
 } > "$manifest"
 git_export() {   # repo commit dest: tree at commit, submodules from the sources
 	local repo=$1 rev=$2 dest=$3 mode type sha path key url sub found

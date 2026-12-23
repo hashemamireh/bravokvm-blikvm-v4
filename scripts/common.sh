@@ -36,5 +36,5 @@ pkg_version() {
 }
 # A file's name as a GitHub release asset. GitHub renames names with
 # characters such as ':' (package epochs) and '+', so we rename them first,
-# the same way everywhere: package repo, snapshot, downloads.
+# the same way everywhere: snapshot, downloads, and the package repo.
 asset_name() { printf '%s\n' "$1" | sed 's/[^A-Za-z0-9._-]/_/g'; }
