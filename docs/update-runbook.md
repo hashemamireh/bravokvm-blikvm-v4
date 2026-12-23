@@ -55,8 +55,10 @@ holds what passed it. Every change goes through the branch `testing`:
    `main` has now.
 2. **Source code** (`scripts/gather-sources.sh`): collects the complete
    source of everything in the image, which the GPL requires us to offer. It
-   starts from the last release's and fetches only what changed. If anything
-   is missing, the workflow stops here and nothing is released.
+   starts from what the newest release or pre-release has, or else a failed
+   run, and fetches only what changed. If anything is missing, the workflow
+   stops here and nothing is released: we may not publish the image without
+   it. For servers that are often down, `scripts/srcpkg.sh` has mirrors.
 3. **Packages:** signs ours with the signing subkey (secrets
    `PACKAGES_SIGNING_KEY` and `PACKAGES_SIGNING_KEY_PASSPHRASE` of the
    `packages` environment, which only `main` may use) and builds the database

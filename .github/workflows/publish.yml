@@ -49,7 +49,8 @@ jobs:
         run: bash scripts/release.sh check "$RUN" "$VERSION" | tee -a "$GITHUB_OUTPUT"
 
   # The complete source of everything in the image, which the GPL asks of
-  # us. Starts from the last release's, so only what changed is fetched.
+  # us. Starts from what an earlier release, pre-release or failed run has,
+  # so only what changed is fetched.
   sources:
     needs: check
     runs-on: ubuntu-24.04
@@ -63,7 +64,7 @@ jobs:
       NAME: bravokvm-blikvm-v4-sources
     steps:
       - name: Tools
-        run: pacman -Syu --noconfirm --needed git mercurial
+        run: pacman -Syu --noconfirm --needed git mercurial jq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: # main's scripts; "check" made sure its lock and recipes are the build's
           fetch-depth: 0
@@ -81,18 +82,31 @@ jobs:
           path: ${{ env.WORK }}/sources
           key: sources-${{ needs.check.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sources-${{ needs.check.outputs.sha }}-
-      - name: The last release's sources
+      - name: The newest release's or pre-release's sources
+        id: last
         if: steps.earlier.outputs.cache-matched-key == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          url=$(curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -r --arg name "$NAME.tar" '[.[] | select(.draft | not) | .published_at as $at | .assets[]
+                | select(.name == $name and .state == "uploaded") | {$at, url: .browser_download_url}]
+                | sort_by(.at) | last | .url // ""')
+          [ -n "$url" ] || { echo "no release has sources yet"; exit 0; }
+          echo "$url"
           mkdir -p "$WORK/sources"
-          url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/$NAME.tar
-          code=$(curl -sSL --retry 5 -o "$WORK/last.tar" -w '%{http_code}' "$url")
-          case $code in
-            200) tar -xf "$WORK/last.tar" -C "$WORK/sources" --strip-components=1 ;;
-            404) echo "no release has sources yet: fetching everything" ;;
-            *) echo "$url: HTTP $code"; exit 1 ;;
-          esac
+          curl -fsSL --retry 5 -o "$WORK/last.tar" "$url"
+          tar -xf "$WORK/last.tar" -C "$WORK/sources" --strip-components=1
           rm -f "$WORK/last.tar"
+          echo "found=1" >> "$GITHUB_OUTPUT"
+      - name: Else, what a failed run for another build fetched
+        if: steps.earlier.outputs.cache-matched-key == '' && steps.last.outputs.found == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/sources
+          key: sources-none
+          restore-keys: sources-
       - name: Gather
         env:
           SOURCE_COMMIT: ${{ needs.check.outputs.sha }}
