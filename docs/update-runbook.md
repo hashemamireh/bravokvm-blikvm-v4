@@ -51,7 +51,8 @@ holds what passed it. Every change goes through the branch `testing`:
 **What the publish workflow does** (`.github/workflows/publish.yml`):
 
 1. **Checks** (`scripts/release.sh`): the version is new, and the run is a
-   successful build of `testing` whose commit is in `main`.
+   successful build of `testing` whose commit is in `main`, with the packages
+   `main` has now.
 2. **Source code** (`scripts/gather-sources.sh`): collects the complete
    source of everything in the image, which the GPL requires us to offer. It
    starts from the last release's and fetches only what changed. If anything

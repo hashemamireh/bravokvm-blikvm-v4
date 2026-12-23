@@ -23,7 +23,8 @@
 # Needs the lock's package files (snapshot.sh fetch gets them) and, in full
 # mode, the config of the published kernel in $WORK/out/linux.config. On Arch
 # Linux makepkg runs on the system itself, elsewhere in a chroot made from a
-# built rootfs.
+# built rootfs. SOURCE_COMMIT is the commit the image was built from, if not
+# HEAD.
 #
 # Origins: PiKVM packages come from pikvm/packages (kvmd from pikvm/kvmd);
 # Arch Linux ARM's own or modified recipes from archlinuxarm/PKGBUILDs;
@@ -64,12 +65,12 @@ trap 'rm -rf "$T"' EXIT
 if [ -n "$FULL" ]; then
 	log "firmware sources"
 	F=$DEST/firmware
-	COMMIT=$($GIT -C "$REPO" rev-parse --short=12 HEAD)
+	COMMIT=$($GIT -C "$REPO" rev-parse --short=12 "${SOURCE_COMMIT:-HEAD}^{commit}")
 	$GIT -C "$REPO" diff --quiet HEAD || echo "WARNING: uncommitted changes in the repo are not in the archive"
 	for f in "$F"/*; do
 		case ${f##*/} in "linux-$LINUX_REF.tar.xz"|"u-boot-$UBOOT_REF.tar.xz"|"tf-a-$TFA_REF.tar.xz") ;; *) rm -f "$f" ;; esac
 	done
-	$GIT -C "$REPO" archive --prefix="bravokvm-blikvm-v4-$COMMIT/" HEAD | xz -T0 > "$F/bravokvm-blikvm-v4-$COMMIT.tar.xz"
+	$GIT -C "$REPO" archive --prefix="bravokvm-blikvm-v4-$COMMIT/" "$COMMIT" | xz -T0 > "$F/bravokvm-blikvm-v4-$COMMIT.tar.xz"
 	fw_archive() {   # name dir ref: tarball of a pinned tree, submodules included
 		local name=$1 dir=$2 ref=$3 f="$F/$1-$3.tar.xz"
 		[ -f "$f" ] && { echo "have $(basename "$f")"; return; }
