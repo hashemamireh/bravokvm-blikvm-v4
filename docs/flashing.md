@@ -74,13 +74,12 @@ editor (on macOS, TextEdit needs *Format → Make Plain Text*), keep the
 FIRST_BOOT=1
 WIFI_ESSID='My network'
 WIFI_PASSWD='my wi-fi password'
-WIFI_REGDOM=GB
 ```
 
 | Setting | What it does |
 |---|---|
 | `WIFI_ESSID`, `WIFI_PASSWD` | Join this Wi-Fi network (WPA2, or open if `WIFI_PASSWD` is empty) |
-| `WIFI_REGDOM` | Your country's two-letter code, for the channels allowed there |
+| `WIFI_REGDOM` | Optional: your country's two-letter code, such as `DE`. Set it if your Wi-Fi uses channel 12 or 13, which some countries allow; channels 1 to 11 work without it |
 | `WIFI_HIDDEN=1` | The network does not broadcast its name |
 | `WIFI_WPA3=1` or `WIFI_WPA23=1` | WPA3 only, or WPA2/WPA3 mixed |
 | `ETH_ADDR`, `ETH_GW`, `ETH_DNS` | Static Ethernet address, e.g. `ETH_ADDR=192.168.1.50/24` (`WIFI_ADDR` and so on for Wi-Fi) |
