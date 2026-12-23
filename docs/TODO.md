@@ -279,6 +279,8 @@ Not legal advice: verify before release.
 - [x] **P1 CI.** Build everything on arm64 runners on each push. A nightly build against the latest PiKVM and ALARM packages catches breakage early. GitHub's free arm64 runners (`ubuntu-24.04-arm`) serve public repos; Actions is on by default, and workflows ask for `contents: write` themselves to publish releases.
 
   Done 2026-12-15, not yet run on GitHub: `build.yml` (each push and pull request: everything, from the pinned lock, with the image and the staged repo as artifacts), `nightly.yml` (the same with that day's packages; proposes the new lock when a PiKVM package changed), `publish.yml` (by hand: signs and publishes a tested build run's packages, in an archlinux container for `repo-add`). `scripts/ci-build.sh` is the sequence; `scripts/snapshot.sh` keeps each lock's files in a `snapshot-<id>` release, since Arch Linux ARM drops old packages. Actions are pinned by commit. The module signing key is now made fresh by each CI kernel build (§4's ephemeral key).
+
+  Changed 2026-12-23: each change is built once, on `testing`; pull requests from our own branches get `scripts/lint.sh` instead of a build, and the nightly workflow builds only when PiKVM has new packages, and on Sundays.
 - [x] **P1 Update runbook:**
   - **kvmd:**
     - Diff PiKVM's platform configs (`v2-hdmiusb-rpi4.yaml`) and `linux-rpi-pikvm` patches since the last sync.

@@ -26,24 +26,28 @@ the smoke test on a board: a kvmd that needs a kernel change we have not
 ported stays out. Our own changes pass the same gate, and `main` only ever
 holds what passed it. Every change goes through the branch `testing`:
 
-1. **Pull request to `testing`.** CI builds it (`.github/workflows/build.yml`,
-   on GitHub's arm64 runners): firmware, kernel, packages, the release image
-   and the staged repo, from the pinned lock; files the lock pins come from
-   its snapshot release, `snapshot-<id>` (`scripts/snapshot.sh`). Changes to
-   documentation only are skipped. Merge when the build passes; the merge
-   builds `testing` again.
-2. **Test that build of `testing`.** Download the `image` artifact of the
+1. **Pull request to `testing`.** CI runs the quick checks
+   (`scripts/lint.sh`, about a minute) on it. Merge when they pass. For a
+   risky change, build the branch first: Actions → build → Run workflow. Pull
+   requests from forks are built in full before they are merged.
+2. **CI builds `testing`** after the merge (`.github/workflows/build.yml`, on
+   GitHub's arm64 runners): firmware, kernel, packages, the release image and
+   the staged repo, from the pinned lock; files the lock pins come from its
+   snapshot release, `snapshot-<id>` (`scripts/snapshot.sh`). Changes to
+   documentation only are skipped. If the build fails, fix it with another
+   pull request; nothing leaves `testing` until it is published.
+3. **Test that build of `testing`.** Download the `image` artifact of the
    run on `testing`, write it to a card, boot a v4 and run the smoke test.
    If it fails, fix it with another pull request to `testing` and test that
    build instead.
-3. **Publish that run.** Actions → publish → Run workflow, from `main`, with
+4. **Publish that run.** Actions → publish → Run workflow, from `main`, with
    the run's ID (the number in its URL). The workflow signs the run's
    packages with the signing subkey (secrets `PACKAGES_SIGNING_KEY` and
    `PACKAGES_SIGNING_KEY_PASSPHRASE` of the `packages` environment, which
    only `main` may use), builds the database and uploads it
    (`scripts/repo-index.sh`, `scripts/repo-publish.sh`). Devices get the
    tested packages, byte for byte.
-4. **Merge `testing` into `main`** with a pull request (a merge commit, so
+5. **Merge `testing` into `main`** with a pull request (a merge commit, so
    the two branches keep the same commits). It is not built again: its
    commit was built on `testing`. `main` takes pull requests from `testing`
    only (`.github/workflows/promote.yml`).
@@ -71,14 +75,17 @@ Arch Linux ARM and PiKVM's repo are rolling, so the image is built from a
 fixed snapshot, `rootfs/packages.lock`. Updating means taking a new snapshot
 on purpose.
 
-**The nightly build does the first steps.** Every night
-(`.github/workflows/nightly.yml`) CI builds everything with that day's
+**The nightly workflow does the first steps.** Every night
+(`.github/workflows/nightly.yml`) CI looks for new versions in PiKVM's repo
+(`scripts/pikvm-updates.sh`). If there are any, and every Sunday to catch
+breakage from Arch Linux ARM, it builds everything with that day's
 packages, so a change that breaks the build shows up as a failed run. When a
 PiKVM package changed, it uploads the new lock's snapshot, pushes the lock to
 the branch `refresh/packages`, opens a pull request listing the changes (or
 an issue with a link to open one, unless "Allow GitHub Actions to create and
 approve pull requests" is on in the repository's Actions settings), and
-starts the build workflow on the branch, which is the pull request's check.
+starts the quick checks on the branch, which the pull request needs. The
+nightly run itself was its build.
 The pull request goes to `testing`. Later nights touch the proposal only if
 a PiKVM package changes again, so what you review stays what you merge. Do
 step 1 below, merge when the check passes, then test, publish and promote
@@ -158,7 +165,7 @@ before replacing the dev card.
 
 ## What the nightly workflow watches
 
-Besides building with the latest packages, `.github/workflows/nightly.yml`
+Besides looking for new PiKVM packages, `.github/workflows/nightly.yml`
 runs a few checks. Each keeps at most one open issue, updated when there is
 news; closing an issue means "seen", and the same news does not reopen it.
 
