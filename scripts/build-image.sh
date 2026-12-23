@@ -137,6 +137,8 @@ if [ $PROFILE = release ]; then
 	ls "$MNT"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 && fail "SSH host keys baked into the image"
 	ls "$MNT"/etc/kvmd/nginx/ssl/* >/dev/null 2>&1 && fail "TLS keys baked into the image"
 	[ -s "$MNT/etc/machine-id" ] && fail "machine-id set"
+	[ -n "$(find "$MNT/etc/pacman.d/gnupg" -path '*/private-keys-v1.d/*')" ] \
+		&& fail "pacman's private key baked into the image: anyone could sign updates for every device"
 	grep -q '^PermitRootLogin yes' "$MNT/etc/ssh/sshd_config" || fail "sshd does not match PiKVM (PermitRootLogin yes)"
 	grep -q '^profile=release$' "$MNT/etc/bravokvm-build" || fail "build label is not release"
 	# Our package repo's key must be in the keyring and trusted (validity f/u),

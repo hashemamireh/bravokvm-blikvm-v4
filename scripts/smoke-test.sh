@@ -66,6 +66,11 @@ if pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 >/dev/null 2>&1; then
 		f|u) pass "bravoKVM's signing key is trusted by pacman (bravokvm-keyring)" ;;
 		*) fail "bravoKVM's signing key is not trusted by pacman (validity '${v:-missing}'): updates would fail" ;;
 	esac
+	# A key as old as the image came with it: everyone who has the image has it.
+	built=$(sed -n 's/^built=//p' /etc/bravokvm-build)
+	shared=$(find /etc/pacman.d/gnupg/private-keys-v1.d -type f ! -newermt "$built" 2>&1)
+	[ -z "$shared" ] && pass "no shared private key in pacman's keyring" \
+		|| fail "pacman's private key came with the image, so others can sign updates for this device: flash a newer image ($shared)"
 	[ "$missing" = 0 ] || fail "$missing files of our packages are missing (pacman -Qk)"
 	if grep -qx '\[bravokvm\]' /etc/pacman.conf && ! grep -q '^\[pikvm\]' /etc/pacman.conf; then
 		pass "updates come from bravoKVM's repo ([bravokvm])"
