@@ -200,3 +200,6 @@ After any of the above, for a public release:
    image, its checksum and the package snapshot.
 4. Publish the same build's packages (above), so devices flashed with the
    release and devices that update are on the same set.
+5. Keep `README.md` true: "What works" and "Not tested yet". For the first
+   release, also remove its "There is no release yet" note. Its download link
+   already points at the latest release.

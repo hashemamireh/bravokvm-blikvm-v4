@@ -303,7 +303,7 @@ Not legal advice: verify before release.
 
 - [x] **P1 README:** split it into a user section (what it is, status, flash, first boot, update) and a developer section (build, dev loop).
 
-  Done 2026-12-06: "Using bravoKVM" and "For developers" sections.
+  Done 2026-12-06: "Using bravoKVM" and "For developers" sections. Rewritten 2026-12-22 for users only: what works and what is untested, install, update, build. The developer half is now `docs/development.md`.
 
 - [x] **P1 `docs/ethernet.md`:** move the long history to an appendix, and keep the resolution and the open questions.
 
