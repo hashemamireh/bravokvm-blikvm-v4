@@ -181,7 +181,9 @@ Arch Linux ARM and the PiKVM repo are rolling, and neither keeps an archive of o
 
 - [ ] **P1 Move off release candidates.** Use a Linux LTS (or stable) release and a U-Boot release once our patches apply.
 
-  Waiting (2026-12-06): Linux 7.4 is still at rc5 and 7.4 is the first release with our Ethernet, so there is nothing older to move to; it will likely be the 2026 LTS. U-Boot 2027.01 is due early January. Bump both when released, following `docs/update-runbook.md`. From 2026-12-19 the nightly workflow opens an issue when Linux 7.4, U-Boot 2027.01 (or any newer release, TF-A's too) is out.
+  Linux: moved to v7.4 on 2026-12-22 (it was v7.4-rc5; 7.4 is the first release with our Ethernet). Patch 0031, the EPHY's TX trim, is in it and dropped; the other patches apply unchanged. Next: its stable point releases.
+
+  Still open: U-Boot 2027.01, due early January (we build rc3). Bump it when released, following `docs/update-runbook.md`. From 2026-12-19 the nightly workflow opens an issue when Linux 7.4, U-Boot 2027.01 (or any newer release, TF-A's too) is out.
 
 - [ ] **P2 Bit-for-bit reproducibility.** Set `SOURCE_DATE_EPOCH`, and fix the KBUILD user, host and timestamp. Decide how this fits with module signing: a published signing key, or reproducible except for the signatures.
 

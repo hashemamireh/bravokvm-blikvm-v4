@@ -18,7 +18,7 @@ BliCube stopped publishing source for BliKVM 3.x in October 2026. bravoKVM repla
 bravoKVM is not affiliated with or endorsed by PiKVM or BliCube; see [Trademarks](#trademarks).
 
 - **Working on hardware:**
-  - mainline U-Boot and Linux 7.4-rc5, with kernel lockdown and signed modules
+  - mainline U-Boot and Linux 7.4, with kernel lockdown and signed modules
   - the web UI end to end: HDMI video (MJPEG), USB keyboard and mouse
   - mass storage: ISOs from the web UI, as CD/DVD (a 6.5 GB Ubuntu ISO booted a PC)
   - Ethernet (100 Mbps; see `docs/ethernet.md`) and Wi-Fi

@@ -57,7 +57,7 @@ wrong: ccache matches on the preprocessed source, compiler and flags, and
 every snapshot file is checked against the lock's sha256. To start from
 scratch, delete the caches under Actions → Caches.
 
-Package versions: the kernel's is its release (`7.4.0rc5`) and the number of
+Package versions: the kernel's is its release (`7.4.0`; `7.4.0rc5` for a release candidate) and the number of
 commits that changed its inputs; the platform's is the number of commits
 that changed it. Every change committed is therefore a newer package. The
 version comes from git history, so a CI checkout needs `fetch-depth: 0`.
