@@ -18,8 +18,8 @@ Devices update the PiKVM way (`rw`, `pacman -Syu`, `ro`), from two places:
 - **bravoKVM's repo**, `[bravokvm]` in `/etc/pacman.conf`, instead of PiKVM's. It
   holds our packages (`linux-blikvm-v4`, `kvmd-platform-blikvm-v4`, our
   `ustreamer`, `bravokvm-keyring`, our signing key) and PiKVM's packages (kvmd, Janus, their Python libraries) at
-  the versions `rootfs/packages.lock` pins. It is the assets of the GitHub
-  release `packages`, signed with the project key (`keys/`).
+  the versions `rootfs/packages.lock` pins. It is this repository's GitHub
+  Pages site, signed with the project key (`keys/`).
 
 So nothing new from PiKVM reaches a device until a lock with it has passed
 the smoke test on a board: a kvmd that needs a kernel change we have not
@@ -35,22 +35,52 @@ holds what passed it. Every change goes through the branch `testing`:
    the staged repo, from the pinned lock; files the lock pins come from its
    snapshot release, `snapshot-<id>` (`scripts/snapshot.sh`). Changes to
    documentation only are skipped. If the build fails, fix it with another
-   pull request; nothing leaves `testing` until it is published.
+   pull request; nothing is released from a build that failed.
 3. **Test that build of `testing`.** Download the `image` artifact of the
    run on `testing`, write it to a card, boot a v4 and run the smoke test.
    If it fails, fix it with another pull request to `testing` and test that
    build instead.
-4. **Publish that run.** Actions → publish → Run workflow, from `main`, with
-   the run's ID (the number in its URL). The workflow signs the run's
-   packages with the signing subkey (secrets `PACKAGES_SIGNING_KEY` and
-   `PACKAGES_SIGNING_KEY_PASSPHRASE` of the `packages` environment, which
-   only `main` may use), builds the database and uploads it
-   (`scripts/repo-index.sh`, `scripts/repo-publish.sh`). Devices get the
-   tested packages, byte for byte.
-5. **Merge `testing` into `main`** with a pull request (a merge commit, so
+4. **Merge `testing` into `main`** with a pull request (a merge commit, so
    the two branches keep the same commits). It is not built again: its
    commit was built on `testing`. `main` takes pull requests from `testing`
    only (`.github/workflows/promote.yml`).
+5. **Release that run.** Actions → publish → Run workflow, from `main`, with
+   a version number (below) and the run's ID (the number in its URL). People
+   who flash and devices that update get what was tested, byte for byte.
+
+**What the publish workflow does** (`.github/workflows/publish.yml`):
+
+1. **Checks** (`scripts/release.sh`): the version is new, and the run is a
+   successful build of `testing` whose commit is in `main`.
+2. **Source code** (`scripts/gather-sources.sh`): collects the complete
+   source of everything in the image, which the GPL requires us to offer. It
+   starts from the last release's and fetches only what changed. If anything
+   is missing, the workflow stops here and nothing is released.
+3. **Packages:** signs ours with the signing subkey (secrets
+   `PACKAGES_SIGNING_KEY` and `PACKAGES_SIGNING_KEY_PASSPHRASE` of the
+   `packages` environment, which only `main` may use) and builds the database
+   (`scripts/repo-index.sh`). The site keeps the last release's packages next
+   to the new ones, for devices in the middle of an update
+   (`scripts/repo-site.sh`). It never holds more than those two sets.
+4. **Release:** a GitHub release `v<version>` with the image, its checksum
+   and the source code, as a draft; then the packages go online; then the
+   release becomes public.
+
+If a job fails, for example because a server was down, use "Re-run failed
+jobs". What was already fetched is kept.
+
+**Version numbers** are `major.minor.patch`: raise the last for fixes and
+package updates, the middle one for new features, the first when people must
+do something, such as flashing again. The release's files have the same names
+every time, so this link always gives the latest image:
+`https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest/download/bravokvm-blikvm-v4.img.xz`.
+
+**The update address** (`BRAVOKVM_REPO_URL` in `scripts/versions.env`) is
+written into every image: a device that has another one gets no more updates
+from us. It is this repository's GitHub Pages site (Settings → Pages →
+Source: GitHub Actions). If the account has a custom domain, GitHub redirects
+to it, which `pacman` follows. If you give up that domain, remove it from the
+Pages settings too.
 
 **CI caches.** Builds keep two caches in GitHub's Actions cache: ccache for
 the kernel and U-Boot (keyed on the compiler version and their inputs, so a
@@ -88,7 +118,7 @@ starts the quick checks on the branch, which the pull request needs. The
 nightly run itself was its build.
 The pull request goes to `testing`. Later nights touch the proposal only if
 a PiKVM package changes again, so what you review stays what you merge. Do
-step 1 below, merge when the check passes, then test, publish and promote
+step 1 below, merge when the check passes, then test, promote and release
 the build of `testing` (above). Run the workflow by hand with "force" to
 propose a lock with Arch Linux ARM changes only.
 
@@ -122,7 +152,7 @@ By hand, in the build VM:
    ```bash
    WORK=<dir> scripts/snapshot.sh upload
    ```
-7. **Commit** the new lock with the kvmd version in the message, then publish as above.
+7. **Commit** the new lock with the kvmd version in the message, then test, promote and release as above.
 
 ## Kernel
 
@@ -153,7 +183,7 @@ the nightly workflow watches" below).
    ```bash
    scripts/dev-deploy.sh --promote <board-address>
    ```
-6. Test, publish and promote the build of `testing` (above): devices get the kernel as `linux-blikvm-v4`.
+6. Test, promote and release the build of `testing` (above): devices get the kernel as `linux-blikvm-v4`.
 
 ## U-Boot and Trusted Firmware-A
 
@@ -193,20 +223,18 @@ to the default branch), which refuses them: change their base to `testing`.
   releases.
 - For a fix that matters to bravoKVM (network-facing: nginx, openssh, kvmd,
   openssl, the kernel's network or USB code), take a new package snapshot or
-  kernel as above and publish a release.
+  kernel as above and make a release.
 - Advisories reported to us arrive through GitHub (see `SECURITY.md`).
 
-## Releasing
+## Before a release
 
-After any of the above, for a public release:
+1. The smoke test passed on the run's image, with `ETH_WINDOW=300`.
+2. For the first release, and after changes to the boot process or first
+   boot: the fresh-flash checks in `docs/TODO.md` (first boot, unattended
+   boot, Wi-Fi from `pikvm.txt`).
+3. `README.md` is true: "What works" and "Not tested yet". After the first
+   release, remove its "There is no release yet" note.
 
-1. `build-image.sh` (release profile): its built-in check must pass.
-2. Flash a blank card with the release image and do the fresh-flash checks
-   in `docs/TODO.md` (first boot, unattended boot, Wi-Fi from `pikvm.txt`).
-3. `scripts/gather-sources.sh` for the source bundle, and publish it with the
-   image, its checksum and the package snapshot.
-4. Publish the same build's packages (above), so devices flashed with the
-   release and devices that update are on the same set.
-5. Keep `README.md` true: "What works" and "Not tested yet". For the first
-   release, also remove its "There is no release yet" note. Its download link
-   already points at the latest release.
+Then release the run, as in "How updates reach devices" above. The release's
+notes list the merged pull requests; edit them on GitHub to say what matters
+to users.

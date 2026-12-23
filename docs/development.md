@@ -70,7 +70,7 @@ What `build-rootfs.sh` does:
 
 - **Installs a pinned package set.** `rootfs/packages.lock` records the base tarball and every package's version and sha256. The build installs exactly that set from the local package store and fails on any mismatch. `--refresh` instead takes the current signed tarball and packages from Arch Linux ARM and PiKVM (GPG-checked, keys pinned in `versions.env`) and writes a new lock to `out/packages.lock`; copy it into `rootfs/` and commit it.
 - **Installs our packages** (`packages/`): the kernel, the v4's kvmd platform and our ustreamer. Then `rootfs/overlay/`.
-- **Updates come from bravoKVM's repo.** Instead of PiKVM's repo, the image's `pacman.conf` has `[bravokvm]`, a GitHub release with our packages and PiKVM's at the versions in `packages.lock`, signed with the project key, which the image trusts. So `pacman -Syu` works as on PiKVM, but a new kvmd reaches devices only after it has passed the smoke test on a v4 (`docs/update-runbook.md`). Arch Linux ARM's packages come from its mirrors.
+- **Updates come from bravoKVM's repo.** Instead of PiKVM's repo, the image's `pacman.conf` has `[bravokvm]`, our GitHub Pages site with our packages and PiKVM's at the versions in `packages.lock`, signed with the project key, which the image trusts. So `pacman -Syu` works as on PiKVM, but a new kvmd reaches devices only after it has passed the smoke test on a v4 (`docs/update-runbook.md`). Arch Linux ARM's packages come from its mirrors.
 - **Sets PiKVM's default credentials,** as PiKVM OS does: root `root`, web UI `admin`/`admin`, root SSH login with a password. Override with `ROOT_PASSWD=`, `WEBUI_ADMIN_PASSWD=` and `IPMI_ADMIN_PASSWD=`. The tarball's `alarm` user is removed.
 - **Rebrands** the device as bravoKVM (`scripts/rebrand.py`): the web UI's logo, icons and titles, USB device names, and a credit line, "a port of PiKVM's kvmd for the BliKVM v4". Links to PiKVM's documentation stay.
 - **Hardening:** a firewall that only lets in kvmd's ports, no LLMNR or mDNS from the resolver, and only the RTL8723DS firmware from `linux-firmware-realtek`.
@@ -120,15 +120,16 @@ The one expected warning, `/soc: node has a reg or ranges property, but no unit 
 | `docs/securing.md`, `docs/update-runbook.md`, `SECURITY.md` | Hardening a device; taking in upstream updates; reporting vulnerabilities |
 | `scripts/dev-deploy.sh`, `scripts/uart-send` | Development loop without touching the card: see `docs/dev-loop.md` |
 | `local/` | Gitignored per-developer settings for dev images: `local/pikvm.txt` (e.g. Wi-Fi credentials), `local/authorized_keys` (SSH public keys) |
-| `scripts/gather-sources.sh` | Collects the complete corresponding source (GPL) for a published image |
+| `scripts/gather-sources.sh`, `srcpkg.sh` | Collect the complete corresponding source (GPL) for a published image |
+| `scripts/release.sh` | The publish workflow's checks, and making the GitHub release |
 | `branding/`, `scripts/rebrand.py` | bravoKVM's logo and icons, and the build step that puts them in place of PiKVM's branding (see `branding/README.md`) |
 | `docs/flashing.md` | Writing the card, `pikvm.txt` settings, first boot, default passwords, going back to vendor firmware |
 | `docs/TODO.md` | What is left before a public release |
 | `scripts/uart-console.py` | Serial console for the board's built-in CH340 (macOS). Reconnects after power cycles and logs to `firmware-images/uart-logs/console.log`. Ctrl-] quits. |
 | `docs/PLAN.md` | The original plan (December 2026): architecture, milestones |
 | `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (kernel, kvmd platform, ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
-| `scripts/build-repo.sh`, `repo-index.sh`, `repo-publish.sh` | bravoKVM's package repo, which devices update from: stage, sign and index, publish (`docs/update-runbook.md`) |
-| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: quick checks for each pull request, the whole build for each change to `testing`, a build with the latest packages when PiKVM has new ones and every Sunday, and publishing a tested build's packages |
+| `scripts/build-repo.sh`, `repo-index.sh`, `repo-site.sh` | bravoKVM's package repo, which devices update from: stage, sign and index, make the website (`docs/update-runbook.md`) |
+| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: quick checks for each pull request, the whole build for each change to `testing`, a build with the latest packages when PiKVM has new ones and every Sunday, and releasing a tested build |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |

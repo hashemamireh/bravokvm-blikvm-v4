@@ -8,8 +8,8 @@
 #     once a lock with it has passed the smoke test on a board.
 # Devices take Arch Linux ARM's packages from its own mirrors, as on PiKVM.
 #
-# Every file gets its GitHub asset name (asset_name in common.sh), since the
-# repo is served from a GitHub release. $WORK/out/repo-pikvm.txt lists the
+# Every file gets a name that is safe everywhere (asset_name in common.sh):
+# workflow artifacts allow no ':'. $WORK/out/repo-pikvm.txt lists the
 # PiKVM packages, for comparing locks (scripts/lock-diff.sh).
 set -euo pipefail
 if [ "$(id -u)" != 0 ]; then
