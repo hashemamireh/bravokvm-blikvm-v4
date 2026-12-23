@@ -50,7 +50,7 @@ check)
 	changed=$(git diff --name-only "$sha" HEAD -- rootfs/packages.lock packages scripts/versions.env)
 	[ -z "$changed" ] || die "main has changed since this build, so release a newer one:
 $changed"
-	have=$($GH api "repos/$GITHUB_REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired | not) | .name')
+	have=$(gh api "repos/$GITHUB_REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired | not) | .name')
 	for a in image repo logs; do
 		grep -qx "$a" <<< "$have" \
 			|| die "the run has no '$a' (documentation-only changes build nothing, and GitHub deletes images after 30 days): run the build workflow on testing"

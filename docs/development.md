@@ -77,7 +77,7 @@ What `build-rootfs.sh` does:
 
 What `build-image.sh` adds:
 
-- **Release (default):** nothing beyond the rootfs. The kernel boots with `lockdown=integrity debugfs=off`. The finished image is mounted and checked, and the build fails if any dev piece is found: SSH keys, Wi-Fi settings, the test boot slot, baked-in host keys.
+- **Release (default):** nothing beyond the rootfs. The kernel boots with `lockdown=integrity debugfs=off`. The finished image is mounted and checked, and the build fails if any dev piece is found: SSH keys, Wi-Fi settings, the test boot slot, baked-in private keys (SSH, TLS, pacman).
 - **Dev (`--dev`):** `rootfs/dev-overlay/`, the SSH keys in `local/authorized_keys` (or `AUTHORIZED_KEYS=`), random passwords kept in `~/blikvm-work/out/credentials.txt` in the VM, and `local/pikvm.txt`. Never publish a dev image.
 
 Both write `/etc/bravokvm-build` (profile and git commit) into the image.

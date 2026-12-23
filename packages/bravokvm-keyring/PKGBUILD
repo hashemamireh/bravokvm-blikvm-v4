@@ -1,7 +1,8 @@
 # bravoKVM's package signing key for pacman, as archlinuxarm-keyring is Arch
 # Linux ARM's: /usr/share/pacman/keyrings/bravokvm.gpg, with its trust
 # (bravokvm-trusted) and revocation (bravokvm-revoked) lists. Installing or
-# updating it runs `pacman-key --populate bravokvm`.
+# updating it runs `pacman-key --populate bravokvm`. That needs a private key
+# on the device: bravokvm-device-key.hook creates it.
 #
 # This is how a changed key reaches devices: extended expiry, a new signing
 # subkey, a revocation. Commit the updated public key to keys/, build, test
@@ -34,4 +35,6 @@ package() {
 	# Keys to disable, one fingerprint a line. A leaked signing subkey is
 	# revoked in the key itself instead (a revocation signature in keys/).
 	install -m644 /dev/null "$d/bravokvm-revoked"
+	install -Dm644 "$startdir/bravokvm-device-key.hook" \
+		"$pkgdir/usr/share/libalpm/hooks/bravokvm-device-key.hook"
 }

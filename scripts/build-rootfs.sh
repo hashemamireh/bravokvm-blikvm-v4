@@ -280,6 +280,11 @@ printf '[bravokvm]\nServer = %s\nSigLevel = Required\n' "$BRAVOKVM_REPO_URL" >> 
 log "cleanup"
 rm -rf "$ROOT"/var/cache/pacman/pkg/* "$ROOT"/etc/ssh/ssh_host_*_key* \
 	"$ROOT"/etc/kvmd/nginx/ssl/* "$ROOT"/etc/kvmd/vnc/ssl/*
+# pacman-key's private key: pacman accepts anything it signs, and everyone who
+# downloads the image would have it. What it signed stays trusted without it.
+# Each device creates its own (packages/bravokvm-keyring).
+rm -rf "$ROOT"/etc/pacman.d/gnupg/{private-keys-v1.d,openpgp-revocs.d}/* \
+	"$ROOT"/etc/pacman.d/gnupg/{S.*,pubring.gpg~}
 : > "$ROOT/etc/machine-id"
 chroot "$ROOT" pacman -Q > "$OUT/rootfs-packages.txt"
 du -sh --exclude=proc --exclude=sys "$ROOT" | tee "$OUT/rootfs-size.txt"
