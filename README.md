@@ -11,10 +11,6 @@
 
 BliCube stopped publishing the source code for BliKVM since version 3.x in October 2026. bravoKVM allows you to replace BliCube's firmware with PiKVM's open source firmware. [PiKVM's documentation](https://docs.pikvm.org) applies.
 
-> [!IMPORTANT]
-> **There is no release yet.** Until the first one, you can
-> [build the image yourself](#build-it-yourself).
-
 ## What works
 
 Tested on a BliKVM v4:
@@ -44,9 +40,10 @@ Tested on a BliKVM v4:
 
 You need a microSD card of 8 GB or more. Alternatively, you can flash over the existing firmware on the microSD card that came with the device.
 
-1. Download `bravokvm-blikvm-v4.img.xz` from the
-   [latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest),
-   or [build it yourself](#build-it-yourself).
+1. [**Download the latest image**](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest/download/bravokvm-blikvm-v4.img.xz)
+   (`bravokvm-blikvm-v4.img.xz`), or
+   [build it yourself](#build-it-yourself-locally). What changed is in the
+   [release notes](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest).
 2. Write it to the card with a tool like [balenaEtcher](https://etcher.balena.io/).
 3. If you are planning to use Wi-Fi from the start, add the SSID and password to `pikvm.txt` once the card is flashed ([more details](docs/flashing.md#3-settings-in-pikvmtxt-optional)).
 4. Put the card in, connect HDMI, USB and Ethernet, and power on. The first
@@ -115,7 +112,7 @@ bash scripts/ci-build.sh  # uses sudo
 
 The image is `~/blikvm-work/out/bravokvm-blikvm-v4.img.xz`.
 
-## Build it youself on github
+## Build it yourself on GitHub
 
 If you don't have access to an arm64 Linux machine or an Apple Silicon Mac (e.g. Windows and/or AMD/Intel PC), GitHub can build it for you in your own fork of this repository:
 

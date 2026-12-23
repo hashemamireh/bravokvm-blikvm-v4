@@ -232,8 +232,7 @@ to the default branch), which refuses them: change their base to `testing`.
 2. For the first release, and after changes to the boot process or first
    boot: the fresh-flash checks in `docs/TODO.md` (first boot, unattended
    boot, Wi-Fi from `pikvm.txt`).
-3. `README.md` is true: "What works" and "Not tested yet". After the first
-   release, remove its "There is no release yet" note.
+3. `README.md` is true: "What works" and "Not tested yet".
 
 Then release the run, as in "How updates reach devices" above. The release's
 notes list the merged pull requests; edit them on GitHub to say what matters
