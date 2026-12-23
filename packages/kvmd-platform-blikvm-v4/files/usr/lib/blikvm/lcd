@@ -11,7 +11,7 @@ pulled down on the board and read high while pressed.
 Screens: network (hostname, addresses), a QR code that opens the web UI,
 system (uptime, CPU, temperature, memory, network traffic) and KVM (video,
 USB target, keyboard and mouse). Every screen shows a red warning while the
-web UI still has the default password admin/admin.
+web UI (admin/admin) or root (root/root) still has its default password.
 
 Run by bravokvm-lcd.service as the bravokvm-lcd user: groups spi and gpio,
 and kvmd-selfauth so kvmd's API socket answers without a login (as for
@@ -41,6 +41,8 @@ REFRESH_S = 2.0
 KVMD_SOCK = "/run/kvmd/kvmd.sock"
 # kvmd's password file is owner-only; systemd gives us a copy (LoadCredential).
 HTPASSWD = os.path.join(os.environ.get("CREDENTIALS_DIRECTORY", "/etc/kvmd"), "htpasswd")
+# "default" or "changed", from /usr/lib/blikvm/default-root-password.
+ROOT_PASSWORD = "/run/bravokvm-root-password"
 
 SPI_IOC_WR_MODE = 0x40016B01
 SPI_IOC_WR_MAX_SPEED_HZ = 0x40046B04
@@ -169,12 +171,33 @@ def primary_ip() -> str:
     return ""
 
 
-def default_password() -> bool:
+def default_web_password() -> bool:
+    # kvmd's own reader: passlib's does not know the {SSHA512} hashes kvmd
+    # writes, and calls every password wrong.
     try:
-        from passlib.apache import HtpasswdFile
-        return bool(HtpasswdFile(HTPASSWD).check_password("admin", "admin"))
-    except Exception:
+        from kvmd.crypto import KvmdHtpasswdFile
+        return bool(KvmdHtpasswdFile(HTPASSWD).check_password("admin", "admin"))
+    except Exception as err:
+        print(f"cannot check the web UI password: {err!r}", flush=True)
         return False
+
+
+def default_root_password() -> bool:
+    try:
+        with open(ROOT_PASSWORD, encoding="utf-8") as f:
+            return f.read().strip() == "default"
+    except OSError as err:
+        print(f"cannot check the root password: {err!r}", flush=True)
+        return False
+
+
+def password_warning() -> str:
+    web, root = default_web_password(), default_root_password()
+    if web and root:
+        return "Default passwords!"
+    if web:
+        return "Default web password!"
+    return "Default root password!" if root else ""
 
 
 def kvmd_api(path: str) -> dict:
@@ -244,7 +267,7 @@ class Screens:
         self.rates = Rates()
         self.rates.sample()
         self.warn_checked = 0.0
-        self.warn = False
+        self.warn = ""
 
     def _canvas(self, title: str) -> tuple[Image.Image, ImageDraw.ImageDraw, int]:
         img = Image.new("RGB", (W, H))
@@ -256,11 +279,11 @@ class Screens:
     def _footer(self, img: Image.Image, d: ImageDraw.ImageDraw, index: int) -> None:
         now = time.monotonic()
         if now - self.warn_checked > 30:
-            self.warn = default_password()
+            self.warn = password_warning()
             self.warn_checked = now
         if self.warn:
             d.rectangle((0, H - 30, W, H), fill=WARN_BG)
-            d.text((W // 2, H - 15), "Default password!", fill=(255, 255, 255),
+            d.text((W // 2, H - 15), self.warn, fill=(255, 255, 255),
                    font=self.small, anchor="mm")
         else:
             dots = len(self.NAMES)

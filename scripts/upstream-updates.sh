@@ -32,7 +32,7 @@ ustreamer)
 	NAME=ustreamer VAR=USTREAMER URL=https://github.com/pikvm/ustreamer.git PATTERNS="v*"
 	REF=v$(sed -n 's/^pkgver=//p' "$REPO/packages/ustreamer/PKGBUILD")
 	LATER="PiKVM's newer release: rebuild ours on it"
-	HOW="rebase our patch (\`packages/ustreamer/*.patch\`) onto the new release, take PiKVM's recipe changes from [pikvm/packages](https://github.com/pikvm/packages/tree/master/packages/ustreamer) into \`packages/ustreamer/PKGBUILD\` (pkgver, pkgrel \`1.1\`), build and smoke test (H.264 in the browser), then the testing branch. Until then devices keep ours; a kvmd that needs the newer ustreamer fails the nightly build." ;;
+	HOW="rebase our patches (\`packages/ustreamer/*.patch\`) onto the new release, take PiKVM's recipe changes from [pikvm/packages](https://github.com/pikvm/packages/tree/master/packages/ustreamer) into \`packages/ustreamer/PKGBUILD\` (pkgver, pkgrel \`1.1\`), build and smoke test (H.264 in the browser), then the testing branch. Until then devices keep ours; a kvmd that needs the newer ustreamer fails the nightly build." ;;
 *) echo "usage: upstream-updates.sh linux|u-boot|tf-a|ustreamer" >&2; exit 2 ;;
 esac
 cur=${REF#v}                          # 7.4-rc5

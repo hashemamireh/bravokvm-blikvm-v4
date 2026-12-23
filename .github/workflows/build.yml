@@ -1,6 +1,12 @@
-# Build everything for each pull request and each change to testing (a
-# merge): firmware, kernel, packages, the release image and the staged
-# package repo, from rootfs/packages.lock. Nothing is published here.
+# Build everything for each change to testing (a merge): firmware, kernel,
+# packages, the release image and the staged package repo, from
+# rootfs/packages.lock. Nothing is published here.
+#
+# Each change is built once. Pull requests from this repo's own branches get
+# only the quick checks (lint); the build runs when they are merged, and that
+# build is the one tested and published. Pull requests from forks are built
+# before they are merged. To build a branch first: Actions, build, Run
+# workflow.
 #
 # Changes go to testing first. The image of a run on testing is what goes on
 # a board for the smoke test; once it passes, the publish workflow publishes
@@ -13,21 +19,44 @@
 # Nothing cached is trusted blindly: ccache keys on the preprocessed source
 # and the compiler, the snapshot is checked against the lock's hashes.
 #
-# Not built, the job counting as skipped (which a required check accepts):
-# changes to documentation only, and the pull request that merges testing
-# into main, whose commit was built when it reached testing.
+# Where nothing is built, the build job counts as skipped, which a required
+# check accepts. That includes changes to documentation only. lint always
+# runs, and is a required check of its own.
 name: build
 on:
   push:
     branches: [testing]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Build everything (off: only the quick checks)"
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint (shellcheck is on the runner)
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP/bin" actionlint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: bash scripts/lint.sh
   changes:
     runs-on: ubuntu-24.04
     outputs:
@@ -40,13 +69,17 @@ jobs:
       - id: check
         env:
           EVENT: ${{ github.event_name }}
-          PROMOTION: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'testing' && github.event.pull_request.head.repo.full_name == github.repository }}
+          OWN_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+          FULL: ${{ github.event_name != 'workflow_dispatch' || inputs.full }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           build=true
-          if [ "$PROMOTION" = true ]; then
-            echo "testing -> main: built when it reached testing"
+          if [ "$OWN_PR" = true ]; then
+            echo "a pull request from our own branch: built on testing, once merged"
+            build=false
+          elif [ "$FULL" != true ]; then
+            echo "started with the quick checks only"
             build=false
           elif [ "$EVENT" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$BASE...$HEAD")

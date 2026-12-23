@@ -8,13 +8,15 @@
 ## Branches and CI
 
 Open pull requests against `testing`. CI (`.github/workflows/build.yml`)
-builds every pull request and every change to `testing` on GitHub's arm64
-runners; its `image` artifact is a release image. Changes reach `main` only
+checks every pull request with `scripts/lint.sh`, and builds every change to
+`testing` on GitHub's arm64 runners; its `image` artifact is a release image.
+Pull requests from forks are built before they are merged, too. Changes reach `main` only
 from `testing`, after the smoke test on a board, so `main` is always tested
 code. [`update-runbook.md`](update-runbook.md) has the whole path, from a
 pull request to devices.
 
-`scripts/smoke-test.sh <board-address>` checks a running board over SSH. Run
+`scripts/lint.sh` runs the same quick checks locally (it needs `shellcheck`
+and `actionlint`). `scripts/smoke-test.sh <board-address>` checks a running board over SSH. Run
 it after every change.
 
 ## Build everything
@@ -126,7 +128,7 @@ The one expected warning, `/soc: node has a reg or ranges property, but no unit 
 | `docs/PLAN.md` | The original plan (December 2026): architecture, milestones |
 | `packages/`, `scripts/build-packages.sh` | Our own and patched Arch packages (kernel, kvmd platform, ustreamer with the JPEG-to-encoder patch), built in a chroot of the image's package set; `build-rootfs.sh` installs them |
 | `scripts/build-repo.sh`, `repo-index.sh`, `repo-publish.sh` | bravoKVM's package repo, which devices update from: stage, sign and index, publish (`docs/update-runbook.md`) |
-| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: the whole build for each pull request and change to `testing`, a nightly build with the latest packages, and publishing a tested build's packages |
+| `.github/workflows/`, `scripts/ci-build.sh`, `scripts/snapshot.sh` | CI on GitHub's arm64 runners: quick checks for each pull request, the whole build for each change to `testing`, a build with the latest packages when PiKVM has new ones and every Sunday, and publishing a tested build's packages |
 | `docs/h264.md`, `tools/ve-test/` | H.264 on the video engine: review, plan, results; the engine test program (`ve-h264-test`, MJPEG in, H.264 file out) |
 | `docs/hardware.md` | Pin map and vendor firmware facts |
 | `docs/ethernet.md` | EMAC1 + AC200/AC300 EPHY notes |

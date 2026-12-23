@@ -48,7 +48,7 @@ You need a microSD card of 8 GB or more. Alternatively, you can flash over the e
    [latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest),
    or [build it yourself](#build-it-yourself).
 2. Write it to the card with a tool like [balenaEtcher](https://etcher.balena.io/).
-3. If you are planning to use Wi-Fi from the start, add the SSID and password to `pikvm.txt` once the card is flashed.
+3. If you are planning to use Wi-Fi from the start, add the SSID and password to `pikvm.txt` once the card is flashed ([more details](docs/flashing.md#3-settings-in-pikvmtxt-optional)).
 4. Put the card in, connect HDMI, USB and Ethernet, and power on. The first
    boot takes a few minutes; do not unplug it.
 5. Open the address shown on the front display, `https://<address>/`, and log

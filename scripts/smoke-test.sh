@@ -57,7 +57,7 @@ timedatectl show -p NTPSynchronized --value | grep -q yes && pass "clock synchro
 
 # --- packages ------------------------------------------------------------------
 if pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 >/dev/null 2>&1; then
-	pass "our packages: $(pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 bravokvm-keyring ustreamer 2>&1 | paste -sd, - | sed 's/,/, /g')"
+	pass "our packages: $(pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 bravokvm-keyring ustreamer 2>/dev/null | paste -sd, - | sed 's/,/, /g')"
 	missing=$(pacman -Qkq linux-blikvm-v4 kvmd-platform-blikvm-v4 bravokvm-keyring 2>/dev/null | wc -l)
 	# Read-only root: gpg must not try to lock or update the trust database.
 	v=$(gpg --homedir /etc/pacman.d/gnupg --no-auto-check-trustdb --lock-never --with-colons \
@@ -72,7 +72,7 @@ if pacman -Q linux-blikvm-v4 kvmd-platform-blikvm-v4 >/dev/null 2>&1; then
 	else
 		fail "pacman.conf: no [bravokvm], or PiKVM's repo is still there (updates would skip the gate)"
 	fi
-	kr=$(pacman -Qlq linux-blikvm-v4 | sed -n 's|^/usr/lib/modules/\([^/]*\)/$|\1|p' | head -1)
+	kr=$(pacman -Qlq linux-blikvm-v4 2>/dev/null | sed -n 's|^/usr/lib/modules/\([^/]*\)/$|\1|p' | head -1)
 	[ "$kr" = "$(uname -r)" ] && pass "running the packaged kernel ($kr)" \
 		|| warn "running kernel $(uname -r), the package's is $kr (test slot?)"
 else
@@ -128,14 +128,52 @@ msd=$(api msd | json "r['enabled'] and r['online']" 2>/dev/null || echo False)
 [ "$msd" = True ] && pass "mass storage online" || fail "mass storage offline"
 [ "$udc" = configured ] && echo "info  target computer connected (USB $udc)" || echo "info  no target computer on USB ($udc)"
 
-# Video: a snapshot if the streamer is running for a viewer, else read frames
-# straight from the capture device.
-code=none
-if [ "$(api streamer | json "r['streamer'] is not None" 2>/dev/null)" = True ]; then
-	code=$(curl -s -o /tmp/smoke-snap.jpg -w '%{http_code}' --max-time 10 --unix-socket /run/kvmd/kvmd.sock "http://localhost/streamer/snapshot?allow_offline=0")
+# The display must recognise the default passwords as kvmd and passwd store
+# them. Tried on temporary files, so the board's own passwords do not matter.
+# The hash is of the default root password, "root".
+if out=$(python3 -B -c '
+import os, subprocess, tempfile
+from kvmd.crypto import KvmdHtpasswdFile
+lcd = {"__name__": "lcd"}
+exec(open("/usr/lib/blikvm/lcd").read(), lcd)
+default = "$y$j9T$bravokvmsmoketest0$BV5khZE49JnCdHSLpM8MaTocunBoHGvJGCa6J1dtl72"
+with tempfile.TemporaryDirectory() as tmp:
+    lcd["HTPASSWD"] = os.path.join(tmp, "htpasswd")
+    lcd["ROOT_PASSWORD"] = os.path.join(tmp, "root-password")
+    shadow = os.path.join(tmp, "shadow")
+    for web, stored, warning in (
+        ("admin", default, "Default passwords!"),
+        ("admin", default[:-1] + "x", "Default web password!"),
+        ("changed", default, "Default root password!"),
+        ("changed", "!" + default, ""),
+    ):
+        f = KvmdHtpasswdFile(lcd["HTPASSWD"], new=True)
+        f.set_password("admin", web)
+        f.save()
+        with open(shadow, "w") as f:
+            f.write("root:" + stored + ":20000::::::\n")
+        subprocess.run(["/usr/lib/blikvm/default-root-password", shadow, lcd["ROOT_PASSWORD"]], check=True)
+        got = lcd["password_warning"]()
+        assert got == warning, "expected %r, got %r" % (warning, got)
+' 2>&1) && [ -s /run/bravokvm-root-password ]; then pass "display: warns while the web UI or root password is the default"
+else fail "display: default-password warning does not work: $(echo "${out:-no /run/bravokvm-root-password}" | tail -1)"
 fi
-if [ "$code" = 200 ] && [ "$(head -c 2 /tmp/smoke-snap.jpg | od -An -tx1 | tr -d ' ')" = ffd8 ]; then
-	pass "video: snapshot $(stat -c %s /tmp/smoke-snap.jpg) bytes from the running streamer"
+
+# Video: snapshots if the streamer is running for a viewer (it then holds the
+# capture device), else frames straight from the device. Ten of them: ustreamer
+# without our patch 0002 answers most, and hangs on some.
+streaming() { [ "$(api streamer | json "r['streamer'] is not None" 2>/dev/null)" = True ]; }
+good=0
+if streaming; then
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		code=$(curl -s -o /tmp/smoke-snap.jpg -w '%{http_code}' --max-time 10 --unix-socket /run/kvmd/kvmd.sock "http://localhost/streamer/snapshot?allow_offline=0")
+		[ "$code" = 200 ] && [ "$(head -c 2 /tmp/smoke-snap.jpg | od -An -tx1 | tr -d ' ')" = ffd8 ] && good=$((good + 1))
+	done
+fi
+if [ "$good" = 10 ]; then
+	pass "video: 10 of 10 snapshots from the running streamer, the last $(stat -c %s /tmp/smoke-snap.jpg) bytes"
+elif streaming; then
+	fail "video: only $good of 10 snapshots from the running streamer (HDMI source plugged in?)"
 else
 	out=$(timeout 15 v4l2-ctl -d /dev/kvmd-video --stream-mmap --stream-count=30 --stream-to=/dev/null 2>&1 | tr -cd '<' | wc -c)
 	[ "$out" -ge 30 ] && pass "video: 30 frames read from /dev/kvmd-video" \
@@ -145,7 +183,10 @@ rm -f /tmp/smoke-snap.jpg
 
 # --- network -------------------------------------------------------------------
 left=$(( ETH_WINDOW - ($(date +%s) - eth_t0) ))
-[ "$left" -gt 0 ] && sleep "$left"
+if [ "$left" -gt 0 ]; then
+	echo "info  watching the Ethernet link for another ${left}s (ETH_WINDOW=$ETH_WINDOW) ..."
+	sleep "$left"
+fi
 eth_changes1=$(cat /sys/class/net/eth0/carrier_changes 2>/dev/null || echo -1)
 if [ "$(cat /sys/class/net/eth0/operstate 2>/dev/null)" != up ]; then
 	fail "eth0 is $(cat /sys/class/net/eth0/operstate 2>/dev/null || echo missing)"
