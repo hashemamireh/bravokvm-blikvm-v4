@@ -9,9 +9,8 @@
 # workflow.
 #
 # Changes go to testing first. The image of a run on testing is what goes on
-# a board for the smoke test; once it passes, the publish workflow publishes
-# that run's packages and testing is merged into main. So main only ever
-# holds tested code.
+# a board for the smoke test; once it passes, testing is merged into main and
+# the publish workflow releases that run. So main only ever holds tested code.
 #
 # Caches (GitHub's, per branch; a run reads its own branch's and main's):
 # ccache for the kernel and U-Boot, and the lock's snapshot files. Only

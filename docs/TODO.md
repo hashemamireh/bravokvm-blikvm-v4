@@ -211,10 +211,10 @@ Not legal advice: verify before release.
   The same obligation BliCube is not meeting.
 
   Mostly done 2026-12-05: `scripts/gather-sources.sh` (with `scripts/srcpkg.sh`). It finds the recipe for all 308 package bases at their exact versions (263 Arch, 30 Arch Linux ARM, 15 PiKVM), then builds each package's complete source: recipe, upstream tarballs and patches, and git/hg sources as trees at the pinned revision without history (decided: history is not needed). Submodules are filled in at the commit their parent pins. Every download is checked against the recipe's checksums. Result: 2.3 GB (2.1 GB packages, 208 MB firmware), 307 of 308 packages; all archives pass `xz -t`. Remaining:
-  - **gdbm** (GPL-3.0): its only source, `git.gnu.org.ua`, returned HTTP 500 all day. Rerun `gather-sources.sh` (it skips finished packages).
+  - **gdbm** (GPL-3.0): its git server has been down since 2026-12-05. While it is, `srcpkg.sh` takes GNU's release tarball of the same version, which the recipe also lists (2026-12-23).
   - **Checksum notes** (`packages/CHECKSUM-NOTES.txt`): nss (Mercurial archive format differs by hg version; changeset id recorded) and python-markupsafe (upstream's `3.0.4` tag no longer matches Arch's checksum; BSD-licensed, so no GPL obligation).
-  - **Optional trim:** `linux-firmware` is 649 MB of the bundle, but we ship only the RTL8723D files, under Realtek's redistribution licence, which requires no source.
-  - **Publishing:** planned as assets of each GitHub release, next to the image and the package snapshot.
+  - **linux-firmware** (649 MB) is left out (2026-12-23): we ship only Realtek's files, under a redistribution licence that requires no source.
+  - **Publishing:** the publish workflow gathers the source and attaches it to each release (2026-12-23). Close this item when the first release has it.
 
 - [x] **P0 Firmware blobs.** The RTL8723DS Wi-Fi and BT firmware and `regulatory.db` are redistributable under their own licences. Ship their licence texts, which `/usr/share/licenses` already does. Remove the unused firmware: `rtw89`, `rtl_nic`, `rtlwifi`.
 
@@ -259,7 +259,7 @@ Not legal advice: verify before release.
   - **Repo:** `[bravokvm]`, the assets of the GitHub release `packages`, replaces `[pikvm]` in the image's `pacman.conf` (`SigLevel = Required`). `build-repo.sh` stages it, `repo-index.sh` signs and indexes it, `repo-publish.sh` uploads it. GitHub renames asset names with `:` or `+`, so files carry the same safe name everywhere (`asset_name`).
   - **Found on the way:** the image build had been losing our Janus audio config (kvmd's package install replaced it; only the dev board's hand-edited copy had it). The overlay is now laid after the packages, and the release check and smoke test check it. Also, a kvmd update would have brought PiKVM's branding back: the platform package's pacman hook reruns `rebrand.py` after kvmd and pikvm-os-ro updates.
   - **Not packaged:** U-Boot. Writing the bootloader is the one update that can leave a board unbootable, and it rarely changes; a new image covers it.
-  - **Still to do:** the first publish (upload the current lock's snapshot, push, test the CI image on the board, run the publish workflow).
+  - **First publish** 2026-12-23, to the GitHub release `packages`. Changed the same day, before any image was released: the repo moved to GitHub Pages (`repo-site.sh` replaces `repo-publish.sh`), and the publish workflow makes one versioned release with the image and its source code. Delete the old `packages` release once no device uses it.
 - [x] **P2 Keyring package.** Devices hold our public key as it was when their image was built. Extending the signing subkey's expiry (2028-12-14), or replacing it, only reaches devices that get the new public key, so ship it as a package (`bravokvm-keyring`, like `archlinuxarm-keyring`: `/usr/share/pacman/keyrings/` and `pacman-key --populate`) well before then.
 
   Done 2026-12-20: `packages/bravokvm-keyring` (key from `keys/`, checked against `BRAVOKVM_KEY_FPR`; version from commits to `keys/`), a dependency of `kvmd-platform-blikvm-v4`, so devices get it with an ordinary update. Images get the key only through it now; `build-rootfs.sh`, the release check and the smoke test check that pacman trusts it. A device that misses a key change can replace the key by hand (`docs/securing.md`).

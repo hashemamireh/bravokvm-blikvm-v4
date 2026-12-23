@@ -2,8 +2,8 @@
 # Sign and index a staged package repo (build-repo.sh's output):
 #   1. sign every package that has no signature yet (ours) with bravoKVM's
 #      signing subkey, and check each signature against keys/
-#   2. build the database, bravokvm.db, with repo-add, which embeds every
-#      package's signature, and sign it
+#   2. build the database, bravokvm.db, with repo-add, and sign it. (pacman
+#      fetches each package's signature from the .sig file next to it.)
 #
 #   SIGN_KEY=<subkey fingerprint>! [PASSPHRASE_FILE=<file>] repo-index.sh <dir>
 #
@@ -46,7 +46,7 @@ done
 
 rm -f bravokvm.*
 repo-add --quiet bravokvm.db.tar.gz "${pkgs[@]}"
-# repo-add makes bravokvm.db and bravokvm.files symlinks; a release needs
+# repo-add makes bravokvm.db and bravokvm.files symlinks; the website needs
 # files. pacman fetches bravokvm.db and bravokvm.db.sig.
 for x in db files; do
 	rm -f "bravokvm.$x"; mv "bravokvm.$x.tar.gz" "bravokvm.$x"

@@ -19,8 +19,9 @@ credentials and `pikvm.txt` settings. The differences are listed at the end.
 
 (Built the image yourself? Go to step 2.)
 
-Download `bravokvm-blikvm-v4.img.xz` and `bravokvm-blikvm-v4.img.xz.sha256` from the
-[latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest)
+Download [`bravokvm-blikvm-v4.img.xz`](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest/download/bravokvm-blikvm-v4.img.xz)
+and [`bravokvm-blikvm-v4.img.xz.sha256`](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest/download/bravokvm-blikvm-v4.img.xz.sha256)
+from the [latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest)
 into one folder, then:
 
 ```bash
