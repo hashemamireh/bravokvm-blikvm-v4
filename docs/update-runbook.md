@@ -57,7 +57,7 @@ wrong: ccache matches on the preprocessed source, compiler and flags, and
 every snapshot file is checked against the lock's sha256. To start from
 scratch, delete the caches under Actions → Caches.
 
-Package versions: the kernel's is its release (`7.4.0rc5`) and the number of
+Package versions: the kernel's is its release (`7.4.0`; `7.4.0rc5` for a release candidate) and the number of
 commits that changed its inputs; the platform's is the number of commits
 that changed it. Every change committed is therefore a newer package. The
 version comes from git history, so a CI checkout needs `fetch-depth: 0`.
@@ -200,3 +200,6 @@ After any of the above, for a public release:
    image, its checksum and the package snapshot.
 4. Publish the same build's packages (above), so devices flashed with the
    release and devices that update are on the same set.
+5. Keep `README.md` true: "What works" and "Not tested yet". For the first
+   release, also remove its "There is no release yet" note. Its download link
+   already points at the latest release.

@@ -5,7 +5,7 @@
 Two things are needed:
 
 1. **AC300 input clock:** the 24 MHz oscillator through PWM5's bypass, `clocks = <&pwm 5>`, from James Hilliard's H616 PWM v12 series (`patches/linux/0027`–`0030`). Without an input clock the AC300 does not answer on MDIO at all.
-2. **The factory TX trim** (`patches/linux/0031`, James Hilliard's "net: phy: xpowers: prevent TX trim wraparound on AC200 and AC300", v2 on netdev). The SID's EPHY calibration code (6 on this board) is a four-bit two's complement TX amplitude trim, which the driver writes to AC300 package control reg `0x06` bits 15:12. Mainline copied the vendor driver's "+3" and wrapped it: 6 + 3 = `0x9`, which is −7, close to the weakest TX level (about 40% less swing). The patch programs the factory 6.
+2. **The factory TX trim** (in Linux since v7.4: commit `3caa9b7e43fc`, James Hilliard's "net: phy: xpowers: prevent TX trim wraparound on AC200 and AC300"; carried as `patches/linux/0031` on v7.4-rc5). The SID's EPHY calibration code (6 on this board) is a four-bit two's complement TX amplitude trim, which the driver writes to AC300 package control reg `0x06` bits 15:12. Mainline copied the vendor driver's "+3" and wrapped it: 6 + 3 = `0x9`, which is −7, close to the weakest TX level (about 40% less swing). The patch programs the factory 6.
 
 Nothing else: auto MDI/MDI-X and the driver's own tuning values, no local driver properties.
 
@@ -27,10 +27,6 @@ The one drop on the long cable came 7.2 s after link-up and recovered in a secon
 
 - Check with `cat /sys/class/net/eth0/carrier_changes`: it should be 1 or 2 after boot and stay there.
 - Try another cable, or put a switch between the BliKVM and the router, and please report it as a GitHub issue with the router model.
-
-### Still open
-
-- **0031 upstream.** Drop it once it is in a kernel release we use.
 
 ## History: the MDI and tuning workaround (2026-12-05 to 12-07, superseded)
 

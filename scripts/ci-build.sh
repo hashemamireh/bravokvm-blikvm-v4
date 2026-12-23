@@ -11,6 +11,10 @@
 # and logs. FREE_DISK=1 deletes the kernel tree once it is packaged.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case $(uname -sm) in
+	"Linux aarch64") ;;
+	*) echo "This build needs arm64 Linux, and this is $(uname -sm). On a Mac, run it in the VM; on x86, let GitHub build it: see \"Build it yourself\" in README.md." >&2; exit 1 ;;
+esac
 REFRESH=
 case ${1:-} in --refresh) REFRESH=1 ;; '') ;; *) echo "unknown option $1" >&2; exit 2 ;; esac
 WORK=${WORK:-$HOME/blikvm-work}

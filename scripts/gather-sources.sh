@@ -63,7 +63,7 @@ Firmware built by bravokvm-blikvm-v4 $COMMIT:
   bravokvm-blikvm-v4 archive; built config in linux-$LINUX_REF.config
 - u-boot-$UBOOT_REF: U-Boot, configs/u-boot/blikvm_v4_defconfig
 - tf-a-$TFA_REF: Trusted Firmware-A (BSD-3-Clause), PLAT=sun50i_h616
-Build instructions: README.md in the bravokvm-blikvm-v4 archive.
+Build instructions: docs/development.md in the bravokvm-blikvm-v4 archive.
 EOF
 
 log "package recipes"

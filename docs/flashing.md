@@ -17,8 +17,11 @@ credentials and `pikvm.txt` settings. The differences are listed at the end.
 
 ## 1. Check the download
 
+(Built the image yourself? Go to step 2.)
+
 Download `bravokvm-blikvm-v4.img.xz` and `bravokvm-blikvm-v4.img.xz.sha256` from the
-release into one folder, then:
+[latest release](https://github.com/hashemamireh/bravokvm-blikvm-v4/releases/latest)
+into one folder, then:
 
 ```bash
 shasum -a 256 -c bravokvm-blikvm-v4.img.xz.sha256    # macOS
@@ -110,14 +113,14 @@ It:
 
 ## 5. Find the device
 
+- **Front display:** it shows the device's name and addresses. Press the SW2
+  button for the next screen, a QR code that opens the web UI on a phone.
 - **Router:** look in its list of connected devices (DHCP clients) for
   `blikvm`.
 - **`blikvm.local`:** only if you set `ENABLE_AVAHI=1` (step 3). It is off by
   default, as on PiKVM OS.
 - **Serial console:** the USB-C power port is also a USB serial console
   (115200 baud). Log in there and run `ip addr`.
-
-The front-panel LCD does not show anything yet.
 
 ## 6. Log in and change the passwords
 
