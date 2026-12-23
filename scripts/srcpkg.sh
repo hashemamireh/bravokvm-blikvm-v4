@@ -70,6 +70,21 @@ fetch_rev() {   # repo name: fetch just that revision. makepkg accepts a tag,
 	$G -C "$d" fetch -q origin '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
 }
 
+# Git servers that are often down, and a mirror with the same repositories,
+# used when the server does not deliver. makepkg checks the recipe's checksum
+# either way, and from a mirror nothing else is accepted (step 2).
+declare -A GIT_MIRROR=([https://git.netfilter.org]=https://repo.or.cz) MIRRORED=()
+fetch_source() {   # name rev url
+	local d=$SRCDEST/$1 rev=$2 url=$3 m=${GIT_MIRROR[${3%/*}]:-}
+	if [ -z "$m" ]; then fetch_rev "$d" "$rev"; return; fi
+	(G="timeout 60 $G"; $G -C "$d" ls-remote origin >/dev/null && fetch_rev "$d" "$rev") && return
+	m=$m/$(basename "$url" .git).git
+	echo "$url did not deliver: using $m"
+	MIRRORED[$1]=$m
+	local G="$G -c url.$m.insteadOf=$url"
+	fetch_rev "$d" "$rev"
+}
+
 # 1. Git sources become empty repositories that know their origin; the pinned
 #    ones get just the pinned commit. makepkg --holdver then leaves them alone.
 declare -A SUBURL=() SUBSRC=()   # unpinned git sources (submodules): name -> normalised url, entry
@@ -78,7 +93,7 @@ for s in "${SRC[@]}"; do
 	f=$(get_filename "$s"); d=$SRCDEST/$f; frag=$(get_uri_fragment "$s")
 	$G init -q --bare "$d"; $G -C "$d" remote add origin "$(url_of "$s")"
 	case ${frag%%=*} in
-		tag|commit|branch) fetch_rev "$d" "${frag#*=}" ;;
+		tag|commit|branch) fetch_source "$f" "${frag#*=}" "$(url_of "$s")" ;;
 		*) SUBURL[$f]=$(norm "$(url_of "$s")"); SUBSRC[$f]=$s ;;
 	esac
 done
@@ -116,6 +131,7 @@ if ! makepkg --verifysource --ignorearch --holdver --skippgpcheck --nodeps --noc
 	[ -n "$failed" ] && [ "$(grep -c 'ERROR' "$work/makepkg.log")" = 1 ] \
 		&& grep -q 'did not pass the validity check' "$work/makepkg.log" || exit 1
 	for f in $failed; do
+		[ -z "${MIRRORED[$f]:-}" ] || { echo "ERROR: $f from ${MIRRORED[$f]} is not what the recipe expects"; exit 1; }
 		for s in "${SRC[@]}"; do
 			[ "$(get_filename "$s")" = "$f" ] || continue
 			case $(get_protocol "$s") in
@@ -173,7 +189,7 @@ for s in "${SRC[@]}"; do
 		git)
 			[ -n "${SUBURL[$f]:-}" ] && continue   # exported inside its parent below
 			sha=$($G -C "$SRCDEST/$f" rev-parse "${frag#*=}^{commit}")
-			echo "$f/: $(url_of "$s") ${frag:+($frag) }@ $sha${BADSUM[$f]:+ - ${BADSUM[$f]}}" >> "$manifest"
+			echo "$f/: $(url_of "$s") ${frag:+($frag) }@ $sha${MIRRORED[$f]:+, fetched from ${MIRRORED[$f]}}${BADSUM[$f]:+ - ${BADSUM[$f]}}" >> "$manifest"
 			[ -z "${BADSUM[$f]:-}" ] || echo "$name $f@$sha: ${BADSUM[$f]}" >> "$out/CHECKSUM-NOTES.txt"
 			git_export "$SRCDEST/$f" "$sha" "$stage/$f"
 			;;
