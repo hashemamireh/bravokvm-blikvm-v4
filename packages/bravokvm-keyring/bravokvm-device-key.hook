@@ -1,0 +1,15 @@
+# pacman trusts keyring packages' keys by signing them with a private key of
+# the device's own. Images come without one, or every device would share it
+# (scripts/build-rootfs.sh), so create it when it is first needed: before a
+# keyring package's install script runs. With a key there, this does nothing.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = *-keyring
+
+[Action]
+Description = Checking for this device's own pacman key...
+When = PreTransaction
+Exec = /usr/bin/pacman-key --init
+AbortOnFail

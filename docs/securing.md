@@ -151,7 +151,8 @@ certificates, PiKVM's `kvmd-certbot` works as described in PiKVM's
 - Release images boot the kernel with `lockdown=integrity` (no unsigned
   modules, no writes to kernel memory) and without debugfs.
 - No two devices share keys: SSH host keys, TLS certificates and the machine
-  ID are created on each device's first boot.
+  ID are created on each device's first boot, and `pacman`'s own private key
+  when an update first needs it.
 - The root filesystem is read-only in normal use.
 - Bluetooth is off, and so are LLMNR and multicast DNS in the resolver;
   `ENABLE_AVAHI=1` in `pikvm.txt` turns on mDNS announcements if you want
@@ -173,6 +174,7 @@ the fingerprint above:
 rw
 curl -fsSLO https://raw.githubusercontent.com/hashemamireh/bravokvm-blikvm-v4/main/keys/bravokvm-packages.asc
 gpg --show-keys bravokvm-packages.asc   # must show the fingerprint above
+pacman-key --init   # creates this device's own key, if it has none yet
 pacman-key --add bravokvm-packages.asc
 pacman-key --lsign-key 294B22283CAC56F1666F809B871928224C8485AA
 pacman -Syu
