@@ -137,6 +137,24 @@ trying changes on a board, and how the repository is laid out.
 - Found a bug? [Open an issue](https://github.com/hashemamireh/bravokvm-blikvm-v4/issues).
   For a security problem, see [`SECURITY.md`](SECURITY.md).
 
+## Acknowledgements
+
+bravoKVM would not be possible without other open-source projects. To highlight a few:
+
+- **[PiKVM](https://pikvm.org)**, by Maxim Devaev and contributors: kvmd,
+  ustreamer, the web UI and the USB patches. This is what you use every day;
+  bravoKVM only brings it to the BliKVM v4. You can support the PiKVM project by donating on
+[Patreon](https://www.patreon.com/pikvm) or [Ko-fi](https://ko-fi.com/pikvm), or
+[buying one of their devices](https://pikvm.org/buy)
+- **[USA-RedDragon/blikvm](https://github.com/USA-RedDragon/blikvm)**, by Jacob
+  McSwain: the open driver for the video engine, and a USB sleep and wake fix.
+- **[Hardened BliKVM](https://github.com/woffko/Hardened-BliKVM)**, by woffko:
+  the H.264 encoder at the heart of that driver.
+- **James Hilliard**, who wrote the Linux drivers and fixes that make Ethernet
+  work on this board.
+- **[Arch Linux ARM](https://archlinuxarm.org)**, the system underneath, and
+  the Linux, U-Boot, Trusted Firmware-A and
+  [linux-sunxi](https://linux-sunxi.org) developers. You can support Arch Linux ARM  by [donating](https://archlinuxarm.org/about/donate).
 ## Licence
 
 AGPL v3.0 or later ([`LICENSE`](LICENSE)). The device tree, kernel patches and
