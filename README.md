@@ -161,8 +161,8 @@ bundles many separately licensed programs, and each keeps its own licence.
 
 ## Trademarks
 
-bravoKVM is an independent project. It is not affiliated with, endorsed by or
-sponsored by PiKVM LTD or BliCube.
+bravoKVM™ is a trademark of Hashem Amireh. bravoKVM is an independent project.
+It is not affiliated with, endorsed by or sponsored by PiKVM LTD or BliCube.
 
 PiKVM® is a registered trademark of PiKVM LTD. BliKVM and BliCube are names and
 marks of BliCube. They are used here only to say what bravoKVM is built on and

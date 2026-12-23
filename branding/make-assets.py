@@ -75,6 +75,9 @@ def num(v):
 def lockup(screen, code, text):
     words, end = text_paths([("Inter-Regular.otf", "bravo"), ("Inter-ExtraBold.otf", "KVM")],
                             x0=74, baseline=47, size=46, tracking=-0.5)
+    # The trademark sign, its top level with the capitals'.
+    sign, end = text_paths([("Inter-Regular.otf", "\u2122")], x0=end + 1, baseline=37, size=32, tracking=0)
+    words += " " + sign
     width = num(end + 4)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 60" width="{width}" height="60">
   <title>bravoKVM</title>
