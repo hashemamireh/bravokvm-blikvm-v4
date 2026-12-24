@@ -175,7 +175,7 @@ the same way as in step 2.
   in `/etc/nftables.d/` (see the README there).
 - **Kernel lockdown.** The kernel refuses unsigned modules and raw access to
   kernel memory. Debugfs is off.
-- **Updates.** `rw`, `pacman -Syu`, `ro`, as on PiKVM, but there is no
+- **Updates.** `rw`, `pacman -Syu`, `reboot`, as on PiKVM, but there is no
   `pikvm-update`. Updates come from bravoKVM's repo, which carries PiKVM's
   packages only after they have passed a test on a BliKVM v4, and from Arch
   Linux ARM's mirrors. The kernel updates with them; U-Boot only with a new

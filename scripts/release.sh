@@ -76,7 +76,7 @@ draft)
 PiKVM's kvmd $kvmd on Linux $linux, for the BliKVM v4.
 
 - **New install:** download \`$IMG\` and follow [Flashing](https://github.com/$GITHUB_REPO/blob/v$v/docs/flashing.md).
-- **Already on bravoKVM:** run \`rw\`, \`pacman -Syu\`, \`ro\` as root, then \`reboot\`. There is nothing to download here.
+- **Already on bravoKVM:** run \`rw\`, \`pacman -Syu\` and \`reboot\` as root. There is nothing to download here.
 
 \`$SOURCES\` is the complete source code of everything in the image. You do not need it to use bravoKVM.
 EOF

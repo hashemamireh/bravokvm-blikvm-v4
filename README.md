@@ -31,8 +31,8 @@ Tested on a BliKVM v4:
   set up, but has never been tried on a real PC. If you can try it, please
   [tell us](https://github.com/hashemamireh/bravokvm-blikvm-v4/issues).
 - **VNC and IPMI.** Both are off by default.
-- **Updating a device in place.** The first release will be the first to
-  receive updates.
+- **Updating to a new kernel or kvmd without reflashing.** Updating from 0.1.0
+  to 0.1.1 worked, but neither of them changed.
 
 **Not supported:** Bluetooth, which is turned off.
 
@@ -78,8 +78,11 @@ Over SSH, as on PiKVM:
 ```sh
 rw
 pacman -Syu
-ro
+reboot
 ```
+
+After the restart, the system is read-only again. If you run `ro` instead, it
+may say `mount point is busy`: restart the device then.
 
 Updates are signed. PiKVM's software, the kernel and our own packages reach
 devices only after a test on a BliKVM v4.

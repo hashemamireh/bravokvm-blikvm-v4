@@ -178,7 +178,7 @@ pacman-key --init   # creates this device's own key, if it has none yet
 pacman-key --add bravokvm-packages.asc
 pacman-key --lsign-key 294B22283CAC56F1666F809B871928224C8485AA
 pacman -Syu
-ro
+reboot
 ```
 
 The update installs the current `bravokvm-keyring`, which keeps the key

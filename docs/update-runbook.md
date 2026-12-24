@@ -12,7 +12,7 @@ watch the Ethernet link for five minutes.
 
 ## How updates reach devices
 
-Devices update the PiKVM way (`rw`, `pacman -Syu`, `ro`), from two places:
+Devices update the PiKVM way (`rw`, `pacman -Syu`, `reboot`), from two places:
 
 - **Arch Linux ARM's mirrors**, for the base system, as on PiKVM.
 - **bravoKVM's repo**, `[bravokvm]` in `/etc/pacman.conf`, instead of PiKVM's. It
